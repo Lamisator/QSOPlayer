@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -202,10 +203,21 @@ func OpenSessionFS(p string) (fs.FS, io.Closer, error) {
 		return nil, nil, fmt.Errorf("%s: %w", p, err)
 	}
 	var fsys fs.FS = zr
+	if err := checkMime(zr); err != nil {
+		zr.Close()
+		return nil, nil, fmt.Errorf("%s: %w", p, err)
+	}
 	// a package may wrap everything in one top-level folder
 	if _, err := fs.Stat(zr, SessionFile); err != nil {
-		if ents, _ := fs.ReadDir(zr, "."); len(ents) == 1 && ents[0].IsDir() {
-			if sub, err := fs.Sub(zr, ents[0].Name()); err == nil {
+		ents, _ := fs.ReadDir(zr, ".")
+		var dirs []fs.DirEntry
+		for _, e := range ents {
+			if e.Name() != mimeEntry {
+				dirs = append(dirs, e)
+			}
+		}
+		if len(dirs) == 1 && dirs[0].IsDir() {
+			if sub, err := fs.Sub(zr, dirs[0].Name()); err == nil {
 				fsys = sub
 			}
 		}
@@ -281,4 +293,65 @@ func openSeekable(fsys fs.FS, name string) (io.ReadSeeker, time.Time, func(), er
 		return nil, time.Time{}, nil, err
 	}
 	return bytes.NewReader(data), st.ModTime(), func() {}, nil
+}
+
+// ErrExists is returned by Import when a session with the same id is already in the library.
+var ErrExists = errors.New("a session with this name already exists")
+
+// maxUpload caps imported packages (about 9 hours of 16 kHz mono WAV).
+const maxUpload = 2 << 30
+
+// Import stores an uploaded package in the library after validating it.
+// Existing packages are only replaced when replace is set; session folders are never touched.
+func (l *Library) Import(name string, r io.Reader, replace bool) (string, []Problem, error) {
+	id := sessionID(filepath.Base(name))
+	if id == "" || id == "." || id == ".." {
+		id = "upload"
+	}
+	cands, err := l.candidates()
+	if err != nil {
+		return "", nil, err
+	}
+	dest := filepath.Join(l.Root, id+PackageExt)
+	if p, ok := cands[id]; ok && (!replace || p != dest) {
+		return id, nil, ErrExists
+	}
+	tmp, err := os.CreateTemp(l.Root, ".upload-*.part")
+	if err != nil {
+		return "", nil, err
+	}
+	defer os.Remove(tmp.Name())
+	n, err := io.Copy(tmp, io.LimitReader(r, maxUpload+1))
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	if n > maxUpload {
+		return "", nil, fmt.Errorf("package is larger than %d GB", maxUpload>>30)
+	}
+	fsys, closer, err := OpenSessionFS(tmp.Name())
+	if err != nil {
+		if inner := errors.Unwrap(err); inner != nil {
+			err = inner // without the temp file name
+		}
+		return "", nil, fmt.Errorf("not a .qsop package: %w", err)
+	}
+	s, probs := LoadSession(fsys, id)
+	closer.Close()
+	if s == nil {
+		return id, probs, errors.New("the package is invalid")
+	}
+	l.mu.Lock()
+	if e := l.cache[id]; e != nil && e.closer != nil {
+		e.closer.Close()
+		delete(l.cache, id)
+	}
+	err = os.Rename(tmp.Name(), dest)
+	l.mu.Unlock()
+	if err != nil {
+		return "", nil, err
+	}
+	return id, probs, nil
 }

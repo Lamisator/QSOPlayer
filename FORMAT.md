@@ -1,23 +1,46 @@
 # QSOPlayer session format (`qsoplayer/1`)
 
-A **session** is one recorded evening, contest or QSO party. It is a folder, or the same
-folder zipped into a **package** with the extension `.qsop`:
+A **session** is one recorded evening, contest or QSO party: transcripts, audio, time stamps
+and pictures of the parties.
+
+## Exchange file: `.qsop` – everything in one file
+
+To pass a session on, use **one `.qsop` file**. It is a ZIP archive with this layout:
 
 ```
-2026-12-08-wsa/
-├── session.json          manifest (required)
-├── audio/                one audio file per transmission (WAV, MP3, OGG, … – WAV gets waveforms)
-│   ├── 20261208_180107A.wav
-│   └── …
-└── images/               optional pictures of the parties
-    ├── DM2LAP.jpg        found automatically: images/<party id>.(jpg|jpeg|png|webp|svg)
-    └── …
+WSA-2026-12-08.qsop
+├── mimetype              first entry, stored (uncompressed), content exactly:
+│                         application/vnd.qsoplayer+zip
+├── session.json          manifest (see below), second entry
+├── audio/                one audio file per transmission (WAV, MP3, OGG/Opus, … – WAV gets waveforms)
+│   └── 20261208_180107A.wav …
+└── images/               optional pictures of the parties: images/<party id>.(jpg|jpeg|png|webp|svg)
+    └── DM2LAP.jpg …
 ```
 
-A **library** is a folder that contains session folders and/or `.qsop` packages; QSOPlayer
-lists every one it finds directly inside it. A package may contain the files at its root or
-inside one top-level folder. Audio in packages should be *stored* (not deflated) – `qsoplayer
-pack` does that.
+Rules:
+
+- `mimetype` must be the **first** entry and **stored**, so the type can be recognized from the
+  first bytes of the file (bytes 30–37 are `mimetype`, 38–66 are `application/vnd.qsoplayer+zip`) –
+  the same trick EPUB and OpenDocument use. Readers accept packages without it.
+- Audio and images should be stored, `session.json` may be deflated.
+- Paths use `/`, are relative, and must not contain `..`. All referenced files must be inside the file.
+- Media type: `application/vnd.qsoplayer+zip`, extension `.qsop`.
+
+How to get one:
+
+- `qsoplayer pack SESSION [OUT.qsop]` – from a session folder (or re-pack an older `.qsop`),
+- the ⬇ button of a session in the player (packs on the fly),
+- any ZIP tool, if the rules above are followed (`zip -X0 f.qsop mimetype && zip -rX f.qsop session.json audio images`).
+
+How to open one: put it in the library folder, or click **Öffnen** / drag it onto the player's
+overview – it is checked and added to the library.
+
+## Session folder (for editing)
+
+While you work on a session, keep it as a plain folder with the same content (without
+`mimetype`). A **library** is a folder that contains session folders and/or `.qsop` files;
+QSOPlayer lists every one it finds directly inside it.
 
 ## session.json
 

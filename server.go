@@ -4,9 +4,11 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -16,15 +18,19 @@ import (
 var webFS embed.FS
 
 type server struct {
-	lib *Library
+	lib      *Library
+	readOnly bool
 }
 
-func newHandler(lib *Library) http.Handler {
-	s := &server{lib: lib}
+func newHandler(lib *Library, readOnly bool) http.Handler {
+	s := &server{lib: lib, readOnly: readOnly}
 	static, _ := fs.Sub(webFS, "web")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/sessions", s.listSessions)
+	mux.HandleFunc("GET /api/info", s.info)
 	mux.HandleFunc("GET /api/sessions/{id}", s.getSession)
+	mux.HandleFunc("GET /api/sessions/{id}/package", s.download)
+	mux.HandleFunc("POST /api/sessions", s.upload)
 	mux.HandleFunc("GET /media/{id}/{path...}", s.media)
 	mux.Handle("GET /", http.FileServerFS(static))
 	return securityHeaders(logRequests(mux))
@@ -53,6 +59,71 @@ func (s *server) getSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, sess)
+}
+
+func (s *server) info(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{"version": version, "readOnly": s.readOnly, "mimeType": MimeType, "extension": PackageExt})
+}
+
+// download streams the session as one .qsop file, whether it is stored as a folder or a package.
+func (s *server) download(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, fsys, err := s.lib.Get(id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", MimeType)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s%s"`, id, PackageExt))
+	if _, err := WritePackage(w, fsys); err != nil {
+		log.Printf("download %s: %v", id, err)
+	}
+}
+
+// upload adds a .qsop package to the library. The body is the raw file; the name comes from ?name=.
+// A custom header is required so that other web sites cannot post here (it forces a CORS preflight,
+// which this server never answers).
+func (s *server) upload(w http.ResponseWriter, r *http.Request) {
+	if s.readOnly {
+		http.Error(w, "this player is read-only", http.StatusForbidden)
+		return
+	}
+	if r.Header.Get("X-QSOPlayer") != "1" || !sameOrigin(r) {
+		http.Error(w, "cross-site upload refused", http.StatusForbidden)
+		return
+	}
+	name := r.URL.Query().Get("name")
+	if !strings.EqualFold(path.Ext(name), PackageExt) {
+		http.Error(w, "only "+PackageExt+" files can be opened", http.StatusBadRequest)
+		return
+	}
+	id, probs, err := s.lib.Import(name, r.Body, r.URL.Query().Get("replace") == "1")
+	msgs := []string{}
+	for _, p := range probs {
+		msgs = append(msgs, p.String())
+	}
+	switch {
+	case errors.Is(err, ErrExists):
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusConflict)
+		writeJSON(w, map[string]any{"id": id, "error": err.Error()})
+	case err != nil:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		writeJSON(w, map[string]any{"id": id, "error": err.Error(), "problems": msgs})
+	default:
+		log.Printf("imported %s", id)
+		writeJSON(w, map[string]any{"id": id, "problems": msgs})
+	}
+}
+
+func sameOrigin(r *http.Request) bool {
+	o := r.Header.Get("Origin")
+	if o == "" {
+		return true
+	}
+	u, err := url.Parse(o)
+	return err == nil && u.Host == r.Host
 }
 
 func (s *server) media(w http.ResponseWriter, r *http.Request) {

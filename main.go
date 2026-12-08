@@ -2,13 +2,10 @@
 package main
 
 import (
-	"archive/zip"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -22,18 +19,19 @@ import (
 	"time"
 )
 
-var version = "0.1.0"
+var version = "0.2.0"
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `QSOPlayer %s – QSO-Mitschnitte als Chat oder Anruf abspielen
 
 Usage:
-  qsoplayer serve    [-lib DIR] [-addr HOST:PORT] [-open]   start the web player (default command)
+  qsoplayer serve    [-lib DIR] [-addr HOST:PORT] [-open] [-readonly]
+                                                            start the web player (default command)
   qsoplayer validate PATH...                                check session folders or .qsop packages
-  qsoplayer pack     DIR [OUT.qsop]                         zip a session folder into a package
+  qsoplayer pack     SESSION [OUT.qsop]                     write a session as one .qsop exchange file
   qsoplayer version
 
-A library is a folder that contains session folders (with session.json) and/or .qsop packages.
+A library is a folder that contains session folders (with session.json) and/or .qsop files.
 The format is described in FORMAT.md.
 `, version)
 }
@@ -72,6 +70,7 @@ func cmdServe(args []string) error {
 	libDir := fl.String("lib", envOr("QSOPLAYER_LIB", "."), "library folder (env QSOPLAYER_LIB)")
 	addr := fl.String("addr", envOr("QSOPLAYER_ADDR", "127.0.0.1:8737"), "listen address (env QSOPLAYER_ADDR)")
 	open := fl.Bool("open", false, "open the player in the default browser")
+	readOnly := fl.Bool("readonly", os.Getenv("QSOPLAYER_READONLY") == "1", "disable opening/uploading packages (env QSOPLAYER_READONLY=1)")
 	fl.Usage = usage
 	fl.Parse(args)
 
@@ -98,7 +97,7 @@ func cmdServe(args []string) error {
 	link := "http://" + net.JoinHostPort(host, port) + "/"
 	log.Printf("QSOPlayer %s on %s", version, link)
 
-	srv := &http.Server{Handler: newHandler(lib), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: newHandler(lib, *readOnly), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {
@@ -154,70 +153,6 @@ func cmdValidate(args []string) error {
 	if bad > 0 {
 		return fmt.Errorf("%d of %d invalid", bad, len(args))
 	}
-	return nil
-}
-
-func cmdPack(args []string) error {
-	if len(args) < 1 || len(args) > 2 {
-		return errors.New("pack: usage: qsoplayer pack DIR [OUT.qsop]")
-	}
-	dir := filepath.Clean(args[0])
-	out := strings.TrimSuffix(dir, string(filepath.Separator)) + PackageExt
-	if len(args) == 2 {
-		out = args[1]
-	}
-	if s, probs := LoadSession(os.DirFS(dir), sessionID(filepath.Base(dir))); s == nil {
-		for _, p := range probs {
-			fmt.Println(p)
-		}
-		return errors.New("pack: session is invalid")
-	}
-	f, err := os.Create(out)
-	if err != nil {
-		return err
-	}
-	zw := zip.NewWriter(f)
-	n := 0
-	err = fs.WalkDir(os.DirFS(dir), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		if p != SessionFile && !strings.HasPrefix(p, "audio/") && !strings.HasPrefix(p, "images/") {
-			return nil
-		}
-		hdr := &zip.FileHeader{Name: p, Method: zip.Deflate}
-		if info, err := d.Info(); err == nil {
-			hdr.Modified = info.ModTime()
-		}
-		// audio is already dense; storing keeps packages seekable and fast
-		if strings.HasPrefix(p, "audio/") {
-			hdr.Method = zip.Store
-		}
-		w, err := zw.CreateHeader(hdr)
-		if err != nil {
-			return err
-		}
-		src, err := os.Open(filepath.Join(dir, p))
-		if err != nil {
-			return err
-		}
-		defer src.Close()
-		n++
-		_, err = io.Copy(w, src)
-		return err
-	})
-	if err == nil {
-		err = zw.Close()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		os.Remove(out)
-		return err
-	}
-	st, _ := os.Stat(out)
-	fmt.Printf("%s: %d files, %.1f MB\n", out, n, float64(st.Size())/1e6)
 	return nil
 }
 

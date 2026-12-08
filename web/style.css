@@ -117,6 +117,16 @@ button{font:inherit;color:inherit}
 .card .err{color:var(--danger);font-size:13px;margin-top:4px}
 .card .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 
+.card .acts{align-items:center}
+.notice{background:var(--panel);border-left:4px solid var(--accent);border-radius:8px;padding:10px 14px;margin-bottom:14px;box-shadow:var(--shadow)}
+.notice.bad{border-left-color:var(--danger)}
+.notice ul{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
+#libchat{position:relative}
+.drop{position:absolute;inset:0;z-index:5;background:rgba(0,168,132,.14);border:3px dashed var(--accent);display:grid;place-items:center;pointer-events:none}
+.drop div{display:flex;flex-direction:column;align-items:center;gap:10px;background:var(--panel);padding:22px 30px;border-radius:14px;box-shadow:var(--shadow);color:var(--accent)}
+.drop svg{width:42px;height:42px}
+label.pill{cursor:pointer}
+
 /* ---------- call view ---------- */
 .call{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;color:#e9edef;
   background:radial-gradient(120% 70% at 50% 0%,#1d3b39 0%,#0f1f22 45%,#0b141a 100%);overflow:hidden}

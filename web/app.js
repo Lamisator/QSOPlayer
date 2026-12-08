@@ -22,6 +22,8 @@ const ICON = {
   moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg>',
   ticks: '<svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><path d="M11.07.65 10.4.12a.38.38 0 0 0-.53.07L4.75 6.93 2.18 4.5a.38.38 0 0 0-.53.01l-.48.5a.38.38 0 0 0 .01.53L4.48 8.7a.38.38 0 0 0 .56-.03l6.1-7.5a.38.38 0 0 0-.07-.52Z"/><path d="m15.07.65-.67-.53a.38.38 0 0 0-.53.07L8.75 6.93l-.9-.85-.77.95 1.43 1.67a.38.38 0 0 0 .56-.03l6.1-7.5a.38.38 0 0 0-.07-.52Z"/></svg>',
+  open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 10v6m-3-3 3-3 3 3" stroke-linecap="round"/></svg>',
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14"/></svg>',
   noise: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2l2-5 3 11 3-14 3 12 2-4h3"/></svg>',
 };
 
@@ -192,25 +194,58 @@ async function route() {
 async function renderLibrary() {
   player.load([]);
   document.title = "QSOPlayer";
-  const list = await api("api/sessions");
-  root.innerHTML = `<div class="app"><div class="chat"><div class="chat-head">
+  const [list, info] = await Promise.all([api("api/sessions"), api("api/info").catch(() => ({ readOnly: true }))]);
+  const ext = info.extension || ".qsop";
+  root.innerHTML = `<div class="app"><div class="chat" id="libchat"><div class="chat-head">
       <div class="av" style="background-color:var(--accent)"><img src="icon.svg" alt="" width="40" height="40"></div>
-      <div class="t"><b>QSOPlayer</b><span>${list.length} Mitschnitt${list.length === 1 ? "" : "e"}</span></div>
+      <div class="t"><b>QSOPlayer</b><span>${list.length} Mitschnitt${list.length === 1 ? "" : "e"}${info.version ? " · v" + esc(info.version) : ""}</span></div>
+      ${info.readOnly ? "" : `<label class="pill" title="${ext}-Datei öffnen">${ICON.open}<span>Öffnen</span><input type="file" id="file" accept="${ext}" hidden></label>`}
       <button class="iconbtn" id="theme" title="Hell/Dunkel">${ICON.moon}</button></div>
     <div class="libwrap"><div class="lib">
-      <h2>Mitschnitte</h2><p class="sub">Als Chat lesen oder wie einen Anruf abspielen.</p>
+      <h2>Mitschnitte</h2><p class="sub">Als Chat lesen oder wie einen Anruf abspielen.${info.readOnly ? "" : ` Eine <b>${ext}</b>-Datei hierher ziehen, um sie zu öffnen.`}</p>
+      <div class="notice" id="notice" hidden></div>
       ${list.length ? list.map(s => `
         <div class="card">
           <div class="av" style="background-color:${esc(colorFor(s.id))}">${esc((s.event || s.title).replace(/[^A-ZÄÖÜ0-9]/g, "").slice(0, 4) || "QSO")}</div>
           <div class="meta"><b>${esc(s.title)}</b>
-            <span>${esc([s.date, s.qsos + " QSOs", s.transmissions + " Durchgänge", fmt(s.duration)].filter(Boolean).join(" · "))}${s.packaged ? " · Paket" : ""}</span>
+            <span>${esc([s.date, s.qsos + " QSOs", s.transmissions + " Durchgänge", fmt(s.duration)].filter(Boolean).join(" · "))}${s.packaged ? " · " + ext + "-Datei" : ""}</span>
             ${s.errors ? `<div class="err">${esc(s.errors.join("; "))}</div>` : ""}</div>
           ${s.errors ? "" : `<div class="acts">
+            <a class="iconbtn" href="api/sessions/${encodeURIComponent(s.id)}/package" download="${esc(s.id + ext)}" title="Als eine ${ext}-Datei herunterladen">${ICON.download}</a>
             <a class="pill ghost" href="#/s/${encodeURIComponent(s.id)}/chat/0">${ICON.chat}<span>Chat</span></a>
             <a class="pill" href="#/s/${encodeURIComponent(s.id)}/call/0">${ICON.phone}<span>Anruf</span></a></div>`}
-        </div>`).join("") : `<div class="card"><div class="meta"><b>Keine Mitschnitte gefunden</b><span>Lege Sitzungsordner (mit session.json) oder .qsop-Pakete in den Bibliotheksordner.</span></div></div>`}
-    </div></div></div></div>`;
+        </div>`).join("") : `<div class="card"><div class="meta"><b>Keine Mitschnitte gefunden</b><span>Lege Sitzungsordner (mit session.json) oder ${ext}-Dateien in den Bibliotheksordner${info.readOnly ? "" : " oder öffne eine " + ext + "-Datei"}.</span></div></div>`}
+    </div></div><div class="drop" id="drop" hidden><div>${ICON.open}<b>${ext}-Datei loslassen zum Öffnen</b></div></div></div></div>`;
   $("#theme").onclick = toggleTheme;
+  if (info.readOnly) return;
+
+  const notice = (msg, bad) => { const n = $("#notice"); n.hidden = false; n.className = "notice" + (bad ? " bad" : ""); n.innerHTML = msg; };
+  async function upload(file, replace) {
+    if (!file.name.toLowerCase().endsWith(ext)) { notice(`Nur ${esc(ext)}-Dateien können geöffnet werden.`, true); return; }
+    notice(`Öffne <b>${esc(file.name)}</b> (${(file.size / 1e6).toFixed(1)} MB) …`);
+    let r, body;
+    try {
+      r = await fetch(`api/sessions?name=${encodeURIComponent(file.name)}${replace ? "&replace=1" : ""}`, { method: "POST", headers: { "X-QSOPlayer": "1" }, body: file });
+      body = await r.json().catch(() => ({ error: r.statusText }));
+    } catch (e) { notice("Hochladen fehlgeschlagen: " + esc(e.message), true); return; }
+    if (r.status === 409) {
+      if (confirm(`„${body.id}“ ist schon in der Bibliothek. Ersetzen?`)) return upload(file, true);
+      notice("Nicht geöffnet – gibt es schon.", true); return;
+    }
+    if (!r.ok) {
+      notice(`<b>${esc(file.name)}</b> ist keine gültige ${esc(ext)}-Datei: ${esc(body.error || r.statusText)}${body.problems && body.problems.length ? "<ul>" + body.problems.slice(0, 8).map(p => `<li>${esc(p)}</li>`).join("") + "</ul>" : ""}`, true);
+      return;
+    }
+    delete cache[body.id];
+    go(`#/s/${encodeURIComponent(body.id)}/chat/0`);
+  }
+  $("#file").onchange = e => { const f = e.target.files[0]; if (f) upload(f); e.target.value = ""; };
+  const pane = $("#libchat"), drop = $("#drop");
+  let depth = 0;
+  pane.ondragenter = e => { if ([...e.dataTransfer.types].includes("Files")) { depth++; drop.hidden = false; } };
+  pane.ondragleave = () => { if (--depth <= 0) { depth = 0; drop.hidden = true; } };
+  pane.ondragover = e => e.preventDefault();
+  pane.ondrop = e => { e.preventDefault(); depth = 0; drop.hidden = true; const f = e.dataTransfer.files[0]; if (f) upload(f); };
 }
 
 /* ---------- chat view ---------- */
