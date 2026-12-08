@@ -15,7 +15,8 @@ WSA-2026-12-08.qsop
 ├── audio/                one audio file per transmission (WAV, MP3, OGG/Opus, … – WAV gets waveforms)
 │   └── 20261208_180107A.wav …
 └── images/               optional pictures of the parties: images/<party id>.(jpg|jpeg|png|webp|svg)
-    └── DM2LAP.jpg …
+    ├── DM2LAP.jpg …
+    └── SOURCES.txt       optional: where each picture comes from (written by `qsoplayer images`)
 ```
 
 Rules:

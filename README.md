@@ -22,6 +22,7 @@ packages – see [FORMAT.md](FORMAT.md).
 | `qsoplayer serve [-lib DIR] [-addr HOST:PORT] [-open] [-readonly]` | web player (env `QSOPLAYER_LIB`, `QSOPLAYER_ADDR`, `QSOPLAYER_READONLY=1`) |
 | `qsoplayer validate PATH…` | check session folders or packages |
 | `qsoplayer pack SESSION [OUT.qsop]` | write a session as one `.qsop` exchange file |
+| `qsoplayer images [-force] SESSION-FOLDER` | fetch the QRZ.com picture of every party into `images/` |
 
 Sessions are reloaded when their `session.json` (or package) changes – no restart needed.
 
@@ -37,7 +38,11 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
 - **One file per session** – the ⬇ button downloads a session as a `.qsop` file (everything in
   it: transcripts, audio, times, pictures). *Öffnen* or drag & drop adds a `.qsop` to the library.
   `-readonly` turns opening off.
-- Party pictures: drop `images/<party id>.jpg` (or png/webp/svg) into a session folder.
+- Party pictures: drop `images/<party id>.jpg` (or png/webp/svg) into a session folder, or let
+  `qsoplayer images` fetch them from QRZ.com. That needs a QRZ **XML subscription**; the login is
+  read from `~/.config/qsoplayer/qrz.env` (`QRZ_USER=…`, `QRZ_PASSWORD=…`, chmod 600) or the
+  environment. Pictures are scaled to 640 px, their source is listed in `images/SOURCES.txt`, and
+  both go into the `.qsop` file with `pack`.
 
 ## As a web application
 
