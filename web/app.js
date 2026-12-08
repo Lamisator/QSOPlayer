@@ -77,6 +77,7 @@ function prepare(s) {
       heard: p.kind === "monitor", noise: p.kind === "noise",
       text: t.text || "", uncertain: !!t.uncertain,
       dur: t.duration || 0, peaks: t.peaks && t.peaks.length ? t.peaks : null,
+      freq: t.frequency || 0, mode: t.mode || "", dir: t.direction || "",
       src: t.audioUrl || "", file: (t.audio || "").split("/").pop(),
     };
   });
@@ -84,9 +85,11 @@ function prepare(s) {
     const qp = (q.parties || []).map(id => parties[id]).filter(Boolean);
     const lead = qp.find(p => p.side === "remote") || qp[0] ||
       { id: q.title, call: q.title.split(" ")[0], color: colorFor(q.title), kind: "station" };
-    return { title: q.title, subtitle: q.subtitle || "", notes: q.notes || "", lead, qso: i, msgs: msgs.filter(m => m.qso === i) };
+    const cm = msgs.filter(m => m.qso === i);
+    return { title: q.title, subtitle: q.subtitle || "", notes: q.notes || "", lead, qso: i, msgs: cm, rig: mainRig(cm, q) };
   }).filter(c => c.msgs.length);
-  chats.unshift({ title: "Alle QSOs", subtitle: "Gesamter Mitschnitt in zeitlicher Reihenfolge", all: true, msgs });
+  chats.unshift({ title: "Alle QSOs", subtitle: "Gesamter Mitschnitt in zeitlicher Reihenfolge", all: true, msgs, rig: null,
+    bands: [...new Set(msgs.map(m => band(m.freq)).filter(Boolean))] });
   // chat index per qso (QSOs without transmissions are dropped above)
   const chatOfQso = {};
   chats.forEach((c, i) => { if (!c.all) chatOfQso[c.qso] = i; });
@@ -94,6 +97,35 @@ function prepare(s) {
 }
 const PALETTE = ["#e542a3","#1f7aec","#d4793a","#7e55d3","#02a698","#c13d3d","#6b9e1f","#b5609a","#3b8fb5","#a37b1a","#5f66cd","#d1477a"];
 function colorFor(id) { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+
+/* ---------- rig data ---------- */
+const BANDS = [[1.81e6, 2e6, "160 m"], [3.5e6, 3.8e6, "80 m"], [5.35e6, 5.37e6, "60 m"], [7e6, 7.2e6, "40 m"], [10.1e6, 10.15e6, "30 m"],
+  [14e6, 14.35e6, "20 m"], [18.068e6, 18.168e6, "17 m"], [21e6, 21.45e6, "15 m"], [24.89e6, 24.99e6, "12 m"], [26.965e6, 27.405e6, "CB"],
+  [28e6, 29.7e6, "10 m"], [50e6, 54e6, "6 m"], [70e6, 70.5e6, "4 m"], [144e6, 148e6, "2 m"], [430e6, 440e6, "70 cm"],
+  [1240e6, 1300e6, "23 cm"], [2300e6, 2450e6, "13 cm"], [10e9, 10.5e9, "3 cm"]];
+function band(hz) { const b = BANDS.find(([lo, hi]) => hz >= lo && hz <= hi); return b ? b[2] : ""; }
+/* 144233000 -> "144,233 MHz", 432224500 -> "432,2245 MHz" */
+function qrg(hz) {
+  if (!hz) return "";
+  let mhz = (hz / 1e6).toFixed(6).replace(/0+$/, "");
+  const [a, b = ""] = mhz.split(".");
+  return `${a},${b.padEnd(3, "0")} MHz`;
+}
+function rig(x, withBand) {
+  const parts = [qrg(x.freq), x.mode].filter(Boolean);
+  if (withBand && band(x.freq)) parts.unshift(band(x.freq));
+  return parts.join(" · ");
+}
+const sameRig = (a, b) => a && b && a.freq === b.freq && a.mode === b.mode;
+
+/* the frequency/mode most of a chat's transmissions were on (falls back to the QSO's own) */
+function mainRig(cm, q) {
+  const n = {};
+  let best = null;
+  for (const m of cm) if (m.freq || m.mode) { const k = m.freq + "|" + m.mode; n[k] = (n[k] || 0) + 1; if (!best || n[k] > n[best.freq + "|" + best.mode]) best = m; }
+  if (best) return { freq: best.freq, mode: best.mode };
+  return q && (q.frequency || q.mode) ? { freq: q.frequency || 0, mode: (q.mode || "").toUpperCase() } : null;
+}
 
 async function getSession(id) {
   if (!cache[id]) cache[id] = api("api/sessions/" + encodeURIComponent(id)).then(prepare).catch(e => { delete cache[id]; throw e; });
@@ -191,6 +223,13 @@ async function route() {
 }
 
 /* ---------- library ---------- */
+/* [{frequency, mode}, …] -> "2 m · 70 cm · USB" */
+function rigSummary(rigs) {
+  if (!rigs || !rigs.length) return "";
+  const bands = [...new Set(rigs.map(r => band(r.frequency) || qrg(r.frequency)).filter(Boolean))];
+  const modes = [...new Set(rigs.map(r => r.mode).filter(Boolean))];
+  return [...bands, ...modes].join(" · ");
+}
 async function renderLibrary() {
   player.load([]);
   document.title = "QSOPlayer";
@@ -208,7 +247,7 @@ async function renderLibrary() {
         <div class="card">
           <div class="av" style="background-color:${esc(colorFor(s.id))}">${esc((s.event || s.title).replace(/[^A-ZÄÖÜ0-9]/g, "").slice(0, 4) || "QSO")}</div>
           <div class="meta"><b>${esc(s.title)}</b>
-            <span>${esc([s.date, s.qsos + " QSOs", s.transmissions + " Durchgänge", fmt(s.duration)].filter(Boolean).join(" · "))}${s.packaged ? " · " + ext + "-Datei" : ""}</span>
+            <span>${esc([s.date, s.qsos + " QSOs", s.transmissions + " Durchgänge", fmt(s.duration), rigSummary(s.rigs)].filter(Boolean).join(" · "))}${s.packaged ? " · " + ext + "-Datei" : ""}</span>
             ${s.errors ? `<div class="err">${esc(s.errors.join("; "))}</div>` : ""}</div>
           ${s.errors ? "" : `<div class="acts">
             <a class="iconbtn" href="api/sessions/${encodeURIComponent(s.id)}/package" download="${esc(s.id + ext)}" title="Als eine ${ext}-Datei herunterladen">${ICON.download}</a>
@@ -292,6 +331,7 @@ function renderChat(sid, data, ci, focusK) {
       a.href = `${base}/chat/${i}`;
       a.innerHTML = (c.all ? ALL_AV : avatar(c.lead)) + `<div class="meta">
         <div class="row"><div class="name">${c.all ? "📌 " : ""}${esc(c.title)}</div><div class="time">${esc(c.msgs[0].t.slice(0, 5))}</div></div>
+        ${c.rig && band(c.rig.freq) ? `<div class="bands"><span class="band" title="${esc(rig(c.rig))}">${esc(band(c.rig.freq))} · ${esc(c.rig.mode)}</span></div>` : c.bands && c.bands.length ? `<div class="bands">${c.bands.map(b => `<span class="band">${esc(b)}</span>`).join("")}</div>` : ""}
         <div class="row"><div class="prev">${last.side === "out" ? '<span style="color:var(--tick)">✓✓</span> ' : esc(partyLabel(last.party)) + ": "}🎤 ${esc(last.text || "(unverständlich)")}</div>
         <div class="badge">${c.msgs.length}</div></div></div>`;
       el.appendChild(a);
@@ -308,7 +348,7 @@ function renderChat(sid, data, ci, focusK) {
   chat.innerHTML = `<div class="chat-head">
       <a class="iconbtn back" href="${base}" title="Zurück">${ICON.back}</a>
       ${c.all ? ALL_AV : avatar(c.lead)}
-      <div class="t"><b>${esc(c.title)}</b><span id="sub">${esc(c.all ? `${data.chats.length - 1} QSOs · ${c.msgs.length} Durchgänge` : labels.join(", "))}</span></div>
+      <div class="t"><b>${esc(c.title)}</b><span id="sub">${esc(c.all ? `${data.chats.length - 1} QSOs · ${c.msgs.length} Durchgänge` : [c.rig ? rig(c.rig) : "", labels.join(", ")].filter(Boolean).join(" · "))}</span></div>
       <a class="pill ghost" href="${base}/call/${ci}" title="Als Anruf abspielen">${ICON.phone}<span>Anruf</span></a>
       <button class="pill" id="pa">${ICON.play}<span>Alle abspielen</span></button>
     </div><div class="msgs" id="msgs"></div>`;
@@ -317,13 +357,20 @@ function renderChat(sid, data, ci, focusK) {
   const box = $("#msgs");
   const day = data.s.date ? new Date(data.s.date + "T12:00:00").toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "";
   let h = `<div class="chip">${esc([day, `${c.msgs[0].t.slice(0, 5)}–${c.msgs[c.msgs.length - 1].t.slice(0, 5)}`, c.msgs.length + " Durchgänge", fmt(total)].filter(Boolean).join(" · "))}</div>`;
+  if (c.rig) h += `<div class="chip rigchip">📻 ${esc(rig(c.rig, true))}</div>`;
   if (c.subtitle) h += `<div class="chip">${esc(c.subtitle)}</div>`;
   if (c.notes) h += `<div class="chip">${esc(c.notes)}</div>`;
-  let prev = null, lastQso = -1;
+  let prev = null, lastQso = -1, lastRig = c.rig;
   c.msgs.forEach((m, k) => {
     if (c.all && m.qso !== lastQso) {
       lastQso = m.qso; prev = null;
       h += `<a class="chip qsochip" href="${base}/chat/${data.chatOfQso[m.qso]}" title="Zum Einzel-Chat">📞 ${esc(m.t.slice(0, 5))} · ${esc(data.qsoTitle(m.qso))}</a>`;
+    }
+    // QSY notice when the rig moves (as WhatsApp shows "changed the group name")
+    if ((m.freq || m.mode) && !m.noise) {
+      if (lastRig && !sameRig(lastRig, m)) { h += `<div class="chip rigchip">📻 QSY ${esc(m.t.slice(0, 5))} → ${esc(rig(m, true))}</div>`; prev = null; }
+      else if (!lastRig && c.all) h += `<div class="chip rigchip">📻 ${esc(rig(m, true))}</div>`;
+      lastRig = { freq: m.freq, mode: m.mode };
     }
     const out = m.side === "out";
     const label = partyLabel(m.party);
@@ -339,7 +386,7 @@ function renderChat(sid, data, ci, focusK) {
           <button class="pp" data-k="${k}" title="Abspielen">${ICON.play}</button>
           <div class="wv">
             <div class="bars" data-k="${k}">${bars}</div>
-            <div class="vmeta"><span class="pos">${fmt(m.dur)}</span><span>${esc(m.file.replace(/\.[a-z0-9]+$/i, ""))}</span></div>
+            <div class="vmeta"><span class="pos">${fmt(m.dur)}</span><span title="${esc(m.file)}">${esc([m.freq ? qrg(m.freq).replace(" MHz", "") : "", m.mode, m.dir.toUpperCase()].filter(Boolean).join(" ") || m.file.replace(/\.[a-z0-9]+$/i, ""))}</span></div>
           </div>
           ${out ? avatar(m.party, "vav") : ""}
         </div>
@@ -438,7 +485,7 @@ function renderCall(sid, data, ci, startK) {
       <button class="iconbtn" id="theme" title="Hell/Dunkel" hidden>${ICON.moon}</button>
       <a class="iconbtn" href="#/" title="Alle Mitschnitte">${ICON.home}</a>
     </div>
-    <div class="enc">🔒 Amateurfunk – unverschlüsselt, wie es sich gehört</div>
+    <div class="enc" id="rigline">📻 <span id="rig"></span><span class="dir" id="dir"></span></div>
     <div class="stage" id="stage">
       <div class="big" id="big"><div class="ring" id="r1"></div><div class="ring r2" id="r2"></div><div id="bigav"></div></div>
       <div class="who"><b id="wname"></b><span id="wmeta"></span></div>
@@ -534,6 +581,10 @@ function renderCall(sid, data, ci, startK) {
     }
     cap.scrollTop = 0;
     el("capmeta").textContent = `${m.t} · Durchgang ${k + 1} von ${c.msgs.length}`;
+    const r = m.freq || m.mode ? m : (c.rig || mainRig([], data.s.qsos[m.qso]));
+    el("rig").textContent = r ? rig(r, true) : "Frequenz unbekannt";
+    el("dir").textContent = m.dir ? (m.dir === "tx" ? "TX" : "RX") : "";
+    el("dir").className = "dir " + m.dir;
     el("clock").textContent = m.t;
     segs.forEach((s, i) => { s.classList.toggle("done", i < k); s.classList.toggle("cur", i === k); });
     history.replaceState(null, "", `${base}/call/${ci}/${k}`);

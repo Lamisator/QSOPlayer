@@ -40,6 +40,12 @@ type entry struct {
 	probs   []Problem
 }
 
+// Rig is one frequency/mode combination used in a session.
+type Rig struct {
+	Frequency int64  `json:"frequency,omitempty"`
+	Mode      string `json:"mode,omitempty"`
+}
+
 // Summary is what the library page shows per session.
 type Summary struct {
 	ID            string    `json:"id"`
@@ -49,6 +55,7 @@ type Summary struct {
 	QSOs          int       `json:"qsos"`
 	Transmissions int       `json:"transmissions"`
 	Duration      float64   `json:"duration"`
+	Rigs          []Rig     `json:"rigs,omitempty"`
 	Errors        []string  `json:"errors,omitempty"`
 	Packaged      bool      `json:"packaged"`
 	Modified      time.Time `json:"modified"`
@@ -107,8 +114,13 @@ func (l *Library) List() ([]Summary, error) {
 		if s := e.session; s != nil {
 			sum.Title, sum.Event, sum.Date = s.Title, s.Event, s.Date
 			sum.QSOs, sum.Transmissions = len(s.QSOs), len(s.Transmissions)
+			seen := map[Rig]bool{}
 			for _, t := range s.Transmissions {
 				sum.Duration += t.Duration
+				if r := (Rig{t.Frequency, t.Mode}); (r.Frequency != 0 || r.Mode != "") && !seen[r] {
+					seen[r] = true
+					sum.Rigs = append(sum.Rigs, r)
+				}
 			}
 		} else {
 			sum.Title = id
@@ -259,15 +271,25 @@ func enrich(s *Session, fsys fs.FS) {
 				return
 			}
 			defer f.Close()
-			dur, peaks, err := wavInfo(f, peakCount)
+			m, err := wavInfo(f, peakCount)
 			if err != nil {
 				log.Printf("%s: %s: %v", s.ID, t.Audio, err)
 				return
 			}
 			if t.Duration == 0 {
-				t.Duration = dur
+				t.Duration = m.Duration
 			}
-			t.Peaks = peaks
+			t.Peaks = m.Peaks
+			// rig data from the recording fills in what session.json does not say
+			if t.Frequency == 0 {
+				t.Frequency = m.Frequency
+			}
+			if t.Mode == "" {
+				t.Mode = m.Mode
+			}
+			if t.Direction == "" {
+				t.Direction = m.Direction
+			}
 		}()
 	}
 	wg.Wait()

@@ -38,6 +38,10 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
 - **One file per session** – the ⬇ button downloads a session as a `.qsop` file (everything in
   it: transcripts, audio, times, pictures). *Öffnen* or drag & drop adds a `.qsop` to the library.
   `-readonly` turns opening off.
+- **QRG and mode** – every voice message shows frequency, mode and TX/RX; the chat list has a
+  band badge, a "📻 QSY" notice appears when the frequency changes, and the call view shows the
+  current QRG with a red TX / green RX badge. Icom voice recorder WAVs carry this data
+  themselves, so it shows up even if `session.json` does not list it.
 - Party pictures: drop `images/<party id>.jpg` (or png/webp/svg) into a session folder, or let
   `qsoplayer images` fetch them from QRZ.com. That needs a QRZ **XML subscription**; the login is
   read from `~/.config/qsoplayer/qrz.env` (`QRZ_USER=…`, `QRZ_PASSWORD=…`, chmod 600) or the

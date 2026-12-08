@@ -5,54 +5,93 @@ import (
 	"errors"
 	"io"
 	"math"
+	"regexp"
+	"strconv"
+	"strings"
 )
 
-// wavInfo reads a RIFF/WAVE PCM file and returns its length in seconds and n RMS peaks scaled to 0..100.
-func wavInfo(r io.Reader, n int) (float64, []int, error) {
-	var hdr [12]byte
-	if _, err := io.ReadFull(r, hdr[:]); err != nil {
-		return 0, nil, err
+// WavMeta is what a WAV file tells about itself: length, waveform and – for Icom voice
+// recorder files – the radio's frequency, mode and TX/RX state.
+type WavMeta struct {
+	Duration  float64
+	Peaks     []int
+	Frequency int64  // Hz, 0 = unknown
+	Mode      string // e.g. USB, FM
+	Direction string // tx | rx
+}
+
+// wavInfo reads a RIFF/WAVE PCM file and returns its length, n RMS peaks scaled to 0..100
+// and, if present, the Icom recorder data from the LIST/INFO chunk.
+func wavInfo(r io.Reader, n int) (WavMeta, error) {
+	var m WavMeta
+	b, err := io.ReadAll(io.LimitReader(r, 1<<30))
+	if err != nil {
+		return m, err
 	}
-	if string(hdr[0:4]) != "RIFF" || string(hdr[8:12]) != "WAVE" {
-		return 0, nil, errors.New("not a RIFF/WAVE file")
+	if len(b) < 12 || string(b[0:4]) != "RIFF" || string(b[8:12]) != "WAVE" {
+		return m, errors.New("not a RIFF/WAVE file")
 	}
-	var channels, bits uint16
+	var channels, bits, format uint16
 	var rate uint32
-	var format uint16
-	for {
-		var ch [8]byte
-		if _, err := io.ReadFull(r, ch[:]); err != nil {
-			return 0, nil, errors.New("no data chunk")
+	var data []byte
+	for i := 12; i+8 <= len(b); {
+		size := int(binary.LittleEndian.Uint32(b[i+4 : i+8]))
+		body := b[i+8:]
+		if size < len(body) {
+			body = body[:size]
 		}
-		size := binary.LittleEndian.Uint32(ch[4:8])
-		switch string(ch[0:4]) {
+		switch string(b[i : i+4]) {
 		case "fmt ":
-			buf := make([]byte, size)
-			if _, err := io.ReadFull(r, buf); err != nil || size < 16 {
-				return 0, nil, errors.New("bad fmt chunk")
+			if len(body) < 16 {
+				return m, errors.New("bad fmt chunk")
 			}
-			format = binary.LittleEndian.Uint16(buf[0:2])
-			channels = binary.LittleEndian.Uint16(buf[2:4])
-			rate = binary.LittleEndian.Uint32(buf[4:8])
-			bits = binary.LittleEndian.Uint16(buf[14:16])
-			if size%2 == 1 {
-				io.CopyN(io.Discard, r, 1)
-			}
+			format = binary.LittleEndian.Uint16(body[0:2])
+			channels = binary.LittleEndian.Uint16(body[2:4])
+			rate = binary.LittleEndian.Uint32(body[4:8])
+			bits = binary.LittleEndian.Uint16(body[14:16])
 		case "data":
-			if format != 1 && format != 0xFFFE || channels == 0 || rate == 0 || (bits != 8 && bits != 16) {
-				return 0, nil, errors.New("only 8/16-bit PCM WAV is supported")
-			}
-			data, err := io.ReadAll(io.LimitReader(r, int64(size)))
-			if err != nil {
-				return 0, nil, err
-			}
-			return pcmPeaks(data, int(channels), int(bits), int(rate), n)
-		default:
-			if _, err := io.CopyN(io.Discard, r, int64(size)+int64(size%2)); err != nil {
-				return 0, nil, err
+			data = body
+		case "LIST":
+			m.Frequency, m.Mode, m.Direction = icomInfo(body)
+		}
+		i += 8 + size + size%2
+	}
+	if data == nil {
+		return m, errors.New("no data chunk")
+	}
+	if format != 1 && format != 0xFFFE || channels == 0 || rate == 0 || (bits != 8 && bits != 16) {
+		return m, errors.New("only 8/16-bit PCM WAV is supported")
+	}
+	m.Duration, m.Peaks, err = pcmPeaks(data, int(channels), int(bits), int(rate), n)
+	return m, err
+}
+
+// icomRe matches the INAM text of IC-9700/IC-705/… voice recorder files, e.g.
+// "IC-9700 Voice Recorder Data   144.233.00 USB    ----.---.-- ------ -- TX 2026-12-08 18:00:43".
+var icomRe = regexp.MustCompile(`IC-\S+ Voice Recorder Data\s+(\d+)\.(\d{3})\.(\d{2})\s+(\S+)\s+\S+\s+\S+\s+\S+\s+(TX|RX)\b`)
+
+// icomInfo extracts frequency (Hz), mode and direction from a LIST/INFO chunk body.
+func icomInfo(list []byte) (int64, string, string) {
+	if len(list) < 4 || string(list[0:4]) != "INFO" {
+		return 0, "", ""
+	}
+	for i := 4; i+8 <= len(list); {
+		size := int(binary.LittleEndian.Uint32(list[i+4 : i+8]))
+		end := i + 8 + size
+		if end > len(list) {
+			end = len(list)
+		}
+		if string(list[i:i+4]) == "INAM" {
+			if g := icomRe.FindStringSubmatch(string(list[i+8 : end])); g != nil {
+				mhz, _ := strconv.ParseInt(g[1], 10, 64)
+				khz, _ := strconv.ParseInt(g[2], 10, 64)
+				ten, _ := strconv.ParseInt(g[3], 10, 64) // tens of Hz
+				return mhz*1_000_000 + khz*1_000 + ten*10, strings.ToUpper(g[4]), strings.ToLower(g[5])
 			}
 		}
+		i += 8 + size + size%2
 	}
+	return 0, "", ""
 }
 
 func pcmPeaks(data []byte, channels, bits, rate, n int) (float64, []int, error) {

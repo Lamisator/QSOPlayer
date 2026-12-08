@@ -97,6 +97,7 @@ A remote "party" may stand for a group that shares one microphone, e.g.
 ```
 
 `id` and `title` are required; `parties` is used for the participant strip in the call view.
+Optional `frequency` (Hz) and `mode` are defaults for transmissions of this QSO that have none.
 
 ### transmissions
 
@@ -105,7 +106,8 @@ One over = one audio clip and its transcript.
 ```json
 { "id": "t0042", "qso": "q03", "party": "DL4DAE", "start": "18:03:16",
   "audio": "audio/20261208_180316A.wav", "duration": 6.44,
-  "text": "Aber klar, guten Abend, Delta Lima Vier Delta Alpha Echo, DL4DAE.", "uncertain": false }
+  "text": "Aber klar, guten Abend, Delta Lima Vier Delta Alpha Echo, DL4DAE.", "uncertain": false,
+  "frequency": 144233000, "mode": "USB", "direction": "rx" }
 ```
 
 | field | meaning |
@@ -117,6 +119,14 @@ One over = one audio clip and its transcript.
 | `duration` | seconds; read from WAV files automatically when omitted |
 | `text` | transcript; empty = nothing intelligible |
 | `uncertain` | `true` marks a transcript that should be checked by ear |
+| `frequency` | QRG in **Hz** (integer), e.g. `144233000` = 144,233 MHz |
+| `mode` | `FM`, `USB`, `LSB`, `AM`, `CW`, `DV`, `C4FM`, … (stored upper case) |
+| `direction` | `tx` or `rx`, seen from the home station |
+
+**Rig data from the recording:** when `frequency`, `mode` or `direction` are missing and the
+audio is an Icom voice recorder WAV (IC-9700, IC-705, IC-905, …), QSOPlayer reads them from the
+file's `LIST/INFO/INAM` chunk (`IC-9700 Voice Recorder Data   144.233.00 USB … TX 2026-12-08 18:00:43`).
+Values in `session.json` always win.
 
 Transmissions are played and shown in `start` order. Unknown fields are rejected so typos
 are caught – run `qsoplayer validate DIR` after editing.

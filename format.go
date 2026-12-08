@@ -52,6 +52,9 @@ type QSO struct {
 	Subtitle string   `json:"subtitle,omitempty"`
 	Parties  []string `json:"parties,omitempty"`
 	Notes    string   `json:"notes,omitempty"`
+	// default rig data for transmissions that do not have their own
+	Frequency int64  `json:"frequency,omitempty"`
+	Mode      string `json:"mode,omitempty"`
 }
 
 // Transmission is one over: one audio clip with its transcript.
@@ -64,6 +67,9 @@ type Transmission struct {
 	Duration  float64 `json:"duration,omitempty"`
 	Text      string  `json:"text,omitempty"`
 	Uncertain bool    `json:"uncertain,omitempty"`
+	Frequency int64   `json:"frequency,omitempty"` // QRG in Hz
+	Mode      string  `json:"mode,omitempty"`      // FM, USB, LSB, AM, CW, DV, …
+	Direction string  `json:"direction,omitempty"` // tx | rx, seen from the home station
 	// filled in by the server
 	AudioURL string `json:"audioUrl,omitempty"`
 	Peaks    []int  `json:"peaks,omitempty"`
@@ -162,6 +168,10 @@ func LoadSession(fsys fs.FS, id string) (*Session, []Problem) {
 	}
 
 	qsos := map[string]bool{}
+	qsoByID := map[string]*QSO{}
+	for i := range s.QSOs {
+		qsoByID[s.QSOs[i].ID] = &s.QSOs[i]
+	}
 	for i, q := range s.QSOs {
 		if q.ID == "" {
 			errf("qso #%d has no id", i+1)
@@ -204,6 +214,24 @@ func LoadSession(fsys fs.FS, id string) (*Session, []Problem) {
 			continue
 		}
 		t.startT = st
+		t.Mode = strings.ToUpper(strings.TrimSpace(t.Mode))
+		t.Direction = strings.ToLower(strings.TrimSpace(t.Direction))
+		if t.Direction != "" && t.Direction != "tx" && t.Direction != "rx" {
+			warnf("%s: direction %q is not tx or rx", where, t.Direction)
+			t.Direction = ""
+		}
+		if t.Frequency < 0 {
+			warnf("%s: negative frequency", where)
+			t.Frequency = 0
+		}
+		if q := qsoByID[t.QSO]; q != nil {
+			if t.Frequency == 0 {
+				t.Frequency = q.Frequency
+			}
+			if t.Mode == "" {
+				t.Mode = strings.ToUpper(q.Mode)
+			}
+		}
 		if t.Audio != "" && !fileExists(fsys, t.Audio) {
 			warnf("%s: audio %s not found", where, t.Audio)
 			t.Audio = ""
