@@ -358,6 +358,10 @@ function renderChat(sid, data, ci, focusK) {
   const day = data.s.date ? new Date(data.s.date + "T12:00:00").toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "";
   let h = `<div class="chip">${esc([day, `${c.msgs[0].t.slice(0, 5)}–${c.msgs[c.msgs.length - 1].t.slice(0, 5)}`, c.msgs.length + " Durchgänge", fmt(total)].filter(Boolean).join(" · "))}</div>`;
   if (c.rig) h += `<div class="chip rigchip">📻 ${esc(rig(c.rig, true))}</div>`;
+  if (!c.all) {
+    const who = [...new Set(c.msgs.map(m => m.party))].filter(p => p.side === "remote" && p.fullName);
+    if (who.length) h += `<div class="chip">👤 ${esc(who.map(p => `${p.call || p.id}: ${p.fullName}`).join(" · "))}</div>`;
+  }
   if (c.subtitle) h += `<div class="chip">${esc(c.subtitle)}</div>`;
   if (c.notes) h += `<div class="chip">${esc(c.notes)}</div>`;
   let prev = null, lastQso = -1, lastRig = c.rig;
@@ -380,7 +384,7 @@ function renderChat(sid, data, ci, focusK) {
     const bars = (m.peaks || Array.from({ length: 40 }, (_, i) => 30 + 25 * Math.sin(i * 1.7 + m.n))).map(p => `<i style="height:${Math.max(10, p)}%"></i>`).join("");
     h += `<div class="m ${out ? "out" : "in"} ${first ? "first" : ""} ${m.heard ? "heard" : ""}" id="m${k}">
       <div class="b">
-        ${first ? `<div class="from" style="color:${esc(col)}">${m.heard ? "📻 " : ""}${esc(label)}</div>` : ""}
+        ${first ? `<div class="from" style="color:${esc(col)}"${m.party.fullName ? ` title="${esc(m.party.fullName)}"` : ""}>${m.heard ? "📻 " : ""}${esc(label)}</div>` : ""}
         <div class="voice">
           ${out ? "" : avatar(m.party, "vav")}
           <button class="pp" data-k="${k}" title="Abspielen">${ICON.play}</button>
@@ -563,7 +567,8 @@ function renderCall(sid, data, ci, startK) {
     if (p.imageUrl) { bg.style.backgroundImage = `url('${p.imageUrl}')`; bg.classList.add("on"); } else bg.classList.remove("on");
     el("wname").textContent = m.noise ? "Rauschen" : (p.call || p.name || p.id);
     const meta = [];
-    if (p.name && p.call) meta.push(p.name);
+    if (p.fullName) meta.push(p.fullName);
+    else if (p.name && p.call) meta.push(p.name);
     if (p.dok) meta.push("DOK " + p.dok);
     if (p.locator) meta.push(p.locator);
     meta.push(p.side === "home" ? (p.kind === "recording" ? "eigene Station · Aufnahme" : "eigene Station") : p.kind === "monitor" ? "mitgehört" : p.kind === "noise" ? "" : "Gegenstation");

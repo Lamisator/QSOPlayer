@@ -16,7 +16,7 @@ WSA-2026-12-08.qsop
 │   └── 20261208_180107A.wav …
 └── images/               optional pictures of the parties: images/<party id>.(jpg|jpeg|png|webp|svg)
     ├── DM2LAP.jpg …
-    └── SOURCES.txt       optional: where each picture comes from (written by `qsoplayer images`)
+    └── SOURCES.txt       optional: where pictures and names come from (written by `qsoplayer qrz`)
 ```
 
 Rules:
@@ -80,7 +80,8 @@ Everybody who can be heard: own operators, remote stations, a recorded CQ call, 
 | field | meaning |
 |---|---|
 | `id` | unique key, referenced by QSOs and transmissions; also the image file name |
-| `call`, `name` | shown as `CALL · Name` |
+| `call`, `name` | shown as `CALL · Name`; `name` is the name used on air |
+| `fullName` | first and last name(s), shown in the call view and as tooltip; for groups e.g. `Horst Fiedler (DK2NI), Edgar Neuhaeuser (DO2EN)` |
 | `side` | `home` (right-hand green bubbles), `remote` (left), `other` (left, grey) – default `remote` |
 | `kind` | `operator`, `station`, `recording` (voice keyer), `monitor` (overheard traffic), `noise` – default `station` |
 | `dok`, `locator` | optional, shown in the call view |

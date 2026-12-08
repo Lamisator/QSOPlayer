@@ -35,9 +35,10 @@ type Session struct {
 type Party struct {
 	ID       string `json:"id"`
 	Call     string `json:"call,omitempty"`
-	Name     string `json:"name,omitempty"`
-	Side     string `json:"side"` // home | remote | other
-	Kind     string `json:"kind"` // operator | station | recording | monitor | noise
+	Name     string `json:"name,omitempty"`     // name used on air, shown as CALL · Name
+	FullName string `json:"fullName,omitempty"` // first and last name(s)
+	Side     string `json:"side"`               // home | remote | other
+	Kind     string `json:"kind"`               // operator | station | recording | monitor | noise
 	DOK      string `json:"dok,omitempty"`
 	Locator  string `json:"locator,omitempty"`
 	Image    string `json:"image,omitempty"`

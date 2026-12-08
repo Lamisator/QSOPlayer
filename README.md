@@ -22,7 +22,7 @@ packages – see [FORMAT.md](FORMAT.md).
 | `qsoplayer serve [-lib DIR] [-addr HOST:PORT] [-open] [-readonly]` | web player (env `QSOPLAYER_LIB`, `QSOPLAYER_ADDR`, `QSOPLAYER_READONLY=1`) |
 | `qsoplayer validate PATH…` | check session folders or packages |
 | `qsoplayer pack SESSION [OUT.qsop]` | write a session as one `.qsop` exchange file |
-| `qsoplayer images [-force] SESSION-FOLDER` | fetch the QRZ.com picture of every party into `images/` |
+| `qsoplayer qrz [-force] [-images=false] [-names=false] SESSION-FOLDER` | fetch picture and name of every party from QRZ.com |
 
 Sessions are reloaded when their `session.json` (or package) changes – no restart needed.
 
@@ -42,8 +42,9 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
   band badge, a "📻 QSY" notice appears when the frequency changes, and the call view shows the
   current QRG with a red TX / green RX badge. Icom voice recorder WAVs carry this data
   themselves, so it shows up even if `session.json` does not list it.
-- Party pictures: drop `images/<party id>.jpg` (or png/webp/svg) into a session folder, or let
-  `qsoplayer images` fetch them from QRZ.com. That needs a QRZ **XML subscription**; the login is
+- Party pictures and names: drop `images/<party id>.jpg` (or png/webp/svg) into a session folder, or let
+  `qsoplayer qrz` fetch pictures and names from QRZ.com (names heard on air are kept, QRZ adds
+  `fullName`; club calls are left out of group first names). That needs a QRZ **XML subscription**; the login is
   read from `~/.config/qsoplayer/qrz.env` (`QRZ_USER=…`, `QRZ_PASSWORD=…`, chmod 600) or the
   environment. Pictures are scaled to 640 px, their source is listed in `images/SOURCES.txt`, and
   both go into the `.qsop` file with `pack`.

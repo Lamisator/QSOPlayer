@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-var version = "0.4.0"
+var version = "0.5.0"
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `QSOPlayer %s – QSO-Mitschnitte als Chat oder Anruf abspielen
@@ -29,7 +29,7 @@ Usage:
                                                             start the web player (default command)
   qsoplayer validate PATH...                                check session folders or .qsop packages
   qsoplayer pack     SESSION [OUT.qsop]                     write a session as one .qsop exchange file
-  qsoplayer images   [-force] [-login FILE] SESSION-FOLDER   fetch QRZ.com pictures of all parties into images/
+  qsoplayer qrz      [-force] [-login FILE] SESSION-FOLDER   fetch pictures and names of all parties from QRZ.com
   qsoplayer version
 
 A library is a folder that contains session folders (with session.json) and/or .qsop files.
@@ -52,8 +52,8 @@ func main() {
 		err = cmdValidate(args)
 	case "pack":
 		err = cmdPack(args)
-	case "images":
-		err = cmdImages(args)
+	case "qrz", "images":
+		err = cmdQRZ(args)
 	case "version":
 		fmt.Println(version)
 	case "help", "-h", "--help":
