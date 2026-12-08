@@ -1,0 +1,573 @@
+"use strict";
+/* QSOPlayer web client: library, chat view (WhatsApp style) and call view. */
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = s => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("qsoplayer." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("qsoplayer." + k, JSON.stringify(v)); } catch (e) {} },
+};
+
+const ICON = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.1v13.8a1 1 0 0 0 1.5.9l11-6.9a1 1 0 0 0 0-1.7l-11-6.9A1 1 0 0 0 8 5.1Z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="2.5" height="14" rx="1"/><path d="M19 6.1v11.8a1 1 0 0 1-1.5.9L9 13a1 1 0 0 1 0-1.8l8.5-5.9A1 1 0 0 1 19 6.1Z"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="16.5" y="5" width="2.5" height="14" rx="1"/><path d="M5 6.1v11.8a1 1 0 0 0 1.5.9L15 13a1 1 0 0 0 0-1.8L6.5 5.3A1 1 0 0 0 5 6.1Z"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8Z"/></svg>',
+  hang: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1a1 1 0 0 1-.56.9 11.5 11.5 0 0 0-2.66 1.85 1 1 0 0 1-1.4 0L.29 13.08a1 1 0 0 1 0-1.41A16.9 16.9 0 0 1 12 7c4.57 0 8.7 1.8 11.71 4.67a1 1 0 0 1 0 1.41l-2.48 2.49a1 1 0 0 1-1.4 0 11.3 11.3 0 0 0-2.67-1.85 1 1 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9Z"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.6-1.8c1.2.4 2.5.6 3.9.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg>',
+  ticks: '<svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><path d="M11.07.65 10.4.12a.38.38 0 0 0-.53.07L4.75 6.93 2.18 4.5a.38.38 0 0 0-.53.01l-.48.5a.38.38 0 0 0 .01.53L4.48 8.7a.38.38 0 0 0 .56-.03l6.1-7.5a.38.38 0 0 0-.07-.52Z"/><path d="m15.07.65-.67-.53a.38.38 0 0 0-.53.07L8.75 6.93l-.9-.85-.77.95 1.43 1.67a.38.38 0 0 0 .56-.03l6.1-7.5a.38.38 0 0 0-.07-.52Z"/></svg>',
+  noise: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2l2-5 3 11 3-14 3 12 2-4h3"/></svg>',
+};
+
+/* ---------- theme ---------- */
+(function initTheme() {
+  const t = store.get("theme", null);
+  if (t) document.documentElement.dataset.theme = t;
+})();
+function toggleTheme() {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark";
+  store.set("theme", r.dataset.theme);
+}
+
+/* ---------- data ---------- */
+const cache = {};
+async function api(path) {
+  const r = await fetch(path, { cache: "no-store" });
+  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  return r.json();
+}
+
+function partyLabel(p) {
+  if (!p) return "?";
+  if (p.call && p.name) return `${p.call} · ${p.name}`;
+  return p.call || p.name || p.id;
+}
+function initials(p) {
+  const s = (p.call || p.name || p.id || "?").replace(/\/.*/, "").replace(/\s.*/, "");
+  return s.length > 4 ? s.slice(-4) : s;
+}
+function avatar(p, cls = "") {
+  if (!p) return `<div class="av ${cls}"></div>`;
+  if (p.imageUrl) return `<div class="av ${cls}" style="background-image:url('${esc(p.imageUrl)}')" role="img" aria-label="${esc(partyLabel(p))}"></div>`;
+  const bg = p.kind === "noise" || p.kind === "monitor" ? "#8696a0" : p.color;
+  return `<div class="av ${cls}" style="background-color:${esc(bg)}">${esc(initials(p))}</div>`;
+}
+const ALL_AV = `<div class="av" style="background-color:var(--accent)">ALLE</div>`;
+
+/* Turns the API session into chats: index 0 = all QSOs, then one per QSO. */
+function prepare(s) {
+  const parties = Object.fromEntries(s.parties.map(p => [p.id, p]));
+  const qIndex = Object.fromEntries(s.qsos.map((q, i) => [q.id, i]));
+  const msgs = s.transmissions.map((t, i) => {
+    const p = parties[t.party];
+    return {
+      id: t.id, n: i, qso: qIndex[t.qso], party: p,
+      t: (t.start || "").slice(11, 19),
+      side: p.side === "home" ? "out" : "in",
+      heard: p.kind === "monitor", noise: p.kind === "noise",
+      text: t.text || "", uncertain: !!t.uncertain,
+      dur: t.duration || 0, peaks: t.peaks && t.peaks.length ? t.peaks : null,
+      src: t.audioUrl || "", file: (t.audio || "").split("/").pop(),
+    };
+  });
+  const chats = s.qsos.map((q, i) => {
+    const qp = (q.parties || []).map(id => parties[id]).filter(Boolean);
+    const lead = qp.find(p => p.side === "remote") || qp[0] ||
+      { id: q.title, call: q.title.split(" ")[0], color: colorFor(q.title), kind: "station" };
+    return { title: q.title, subtitle: q.subtitle || "", notes: q.notes || "", lead, qso: i, msgs: msgs.filter(m => m.qso === i) };
+  }).filter(c => c.msgs.length);
+  chats.unshift({ title: "Alle QSOs", subtitle: "Gesamter Mitschnitt in zeitlicher Reihenfolge", all: true, msgs });
+  // chat index per qso (QSOs without transmissions are dropped above)
+  const chatOfQso = {};
+  chats.forEach((c, i) => { if (!c.all) chatOfQso[c.qso] = i; });
+  return { s, parties, chats, chatOfQso, qsoTitle: q => s.qsos[q] ? `${s.qsos[q].title}${s.qsos[q].subtitle ? " · " + s.qsos[q].subtitle : ""}` : "" };
+}
+const PALETTE = ["#e542a3","#1f7aec","#d4793a","#7e55d3","#02a698","#c13d3d","#6b9e1f","#b5609a","#3b8fb5","#a37b1a","#5f66cd","#d1477a"];
+function colorFor(id) { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+
+async function getSession(id) {
+  if (!cache[id]) cache[id] = api("api/sessions/" + encodeURIComponent(id)).then(prepare).catch(e => { delete cache[id]; throw e; });
+  return cache[id];
+}
+
+/* ---------- player (shared by both views) ---------- */
+const player = {
+  audio: new Audio(),
+  list: [], idx: -1, chain: false, skipNoise: false,
+  subs: new Set(),
+  ctx: null, analyser: null, buf: null,
+  emit(type) { for (const f of this.subs) f(type); },
+  load(list) { this.stop(); this.list = list; },
+  playing() { return this.idx >= 0 && !this.audio.paused; },
+  play(k, frac = 0) {
+    if (k < 0 || k >= this.list.length) { this.stop(); return; }
+    this.idx = k;
+    const m = this.list[k];
+    this.ensureAnalyser();
+    if (!m.src) { this.emit("change"); if (this.chain) setTimeout(() => this.idx === k && this.advance(), Math.max(800, m.dur * 1000)); return; }
+    this.audio.src = m.src;
+    this.audio.playbackRate = store.get("rate", 1);
+    this.audio.onloadedmetadata = () => { if (frac && isFinite(this.audio.duration)) this.audio.currentTime = frac * this.audio.duration; };
+    this.audio.play().catch(() => this.emit("blocked"));
+    this.emit("change");
+  },
+  toggle() {
+    if (this.idx < 0) { this.play(0); return; }
+    if (this.audio.paused) this.audio.play().catch(() => this.emit("blocked")); else this.audio.pause();
+    this.emit("change");
+  },
+  stop() { this.audio.pause(); this.idx = -1; this.chain = false; this.emit("change"); },
+  nextIndex(k, dir) {
+    let j = k + dir;
+    while (this.skipNoise && j >= 0 && j < this.list.length && this.list[j].noise) j += dir;
+    return j;
+  },
+  advance() {
+    const j = this.nextIndex(this.idx, 1);
+    if (j >= this.list.length) { this.stop(); this.emit("end"); } else this.play(j);
+  },
+  seek(frac) { if (this.idx >= 0 && isFinite(this.audio.duration)) this.audio.currentTime = frac * this.audio.duration; },
+  ensureAnalyser() {
+    if (this.ctx || !window.AudioContext) return;
+    try {
+      this.ctx = new AudioContext();
+      const src = this.ctx.createMediaElementSource(this.audio);
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 1024;
+      src.connect(this.analyser);
+      this.analyser.connect(this.ctx.destination);
+      this.buf = new Float32Array(this.analyser.fftSize);
+    } catch (e) { this.ctx = null; this.analyser = null; }
+    if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+  },
+  level() {
+    if (!this.analyser || this.audio.paused) return 0;
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    this.analyser.getFloatTimeDomainData(this.buf);
+    let s = 0; for (const v of this.buf) s += v * v;
+    return Math.min(1, Math.sqrt(s / this.buf.length) * 4);
+  },
+};
+player.audio.preload = "auto";
+player.audio.addEventListener("timeupdate", () => player.emit("time"));
+player.audio.addEventListener("pause", () => player.emit("change"));
+player.audio.addEventListener("play", () => player.emit("change"));
+player.audio.addEventListener("ended", () => { if (player.chain) player.advance(); else { player.idx = -1; player.emit("change"); } });
+player.audio.addEventListener("error", () => { if (player.idx >= 0 && player.chain) setTimeout(() => player.advance(), 300); });
+
+/* ---------- router ---------- */
+const root = document.getElementById("root");
+let view = null; // {name, cleanup}
+
+function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+window.addEventListener("hashchange", route);
+async function route() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  if (view && view.cleanup) view.cleanup();
+  view = null;
+  try {
+    if (parts[0] === "s" && parts[1]) {
+      const data = await getSession(parts[1]);
+      const mode = parts[2] || "chat";
+      const ci = Math.min(Math.max(+parts[3] || 0, 0), data.chats.length - 1);
+      if (mode === "call") renderCall(parts[1], data, ci, parts[4] !== undefined ? +parts[4] : null);
+      else renderChat(parts[1], data, ci, parts[4] !== undefined ? +parts[4] : null);
+    } else {
+      await renderLibrary();
+    }
+  } catch (e) {
+    root.innerHTML = `<div class="app"><div class="empty">Fehler: ${esc(e.message)}<br><br><a href="#/">Zur Übersicht</a></div></div>`;
+  }
+}
+
+/* ---------- library ---------- */
+async function renderLibrary() {
+  player.load([]);
+  document.title = "QSOPlayer";
+  const list = await api("api/sessions");
+  root.innerHTML = `<div class="app"><div class="chat"><div class="chat-head">
+      <div class="av" style="background-color:var(--accent)"><img src="icon.svg" alt="" width="40" height="40"></div>
+      <div class="t"><b>QSOPlayer</b><span>${list.length} Mitschnitt${list.length === 1 ? "" : "e"}</span></div>
+      <button class="iconbtn" id="theme" title="Hell/Dunkel">${ICON.moon}</button></div>
+    <div class="libwrap"><div class="lib">
+      <h2>Mitschnitte</h2><p class="sub">Als Chat lesen oder wie einen Anruf abspielen.</p>
+      ${list.length ? list.map(s => `
+        <div class="card">
+          <div class="av" style="background-color:${esc(colorFor(s.id))}">${esc((s.event || s.title).replace(/[^A-ZÄÖÜ0-9]/g, "").slice(0, 4) || "QSO")}</div>
+          <div class="meta"><b>${esc(s.title)}</b>
+            <span>${esc([s.date, s.qsos + " QSOs", s.transmissions + " Durchgänge", fmt(s.duration)].filter(Boolean).join(" · "))}${s.packaged ? " · Paket" : ""}</span>
+            ${s.errors ? `<div class="err">${esc(s.errors.join("; "))}</div>` : ""}</div>
+          ${s.errors ? "" : `<div class="acts">
+            <a class="pill ghost" href="#/s/${encodeURIComponent(s.id)}/chat/0">${ICON.chat}<span>Chat</span></a>
+            <a class="pill" href="#/s/${encodeURIComponent(s.id)}/call/0">${ICON.phone}<span>Anruf</span></a></div>`}
+        </div>`).join("") : `<div class="card"><div class="meta"><b>Keine Mitschnitte gefunden</b><span>Lege Sitzungsordner (mit session.json) oder .qsop-Pakete in den Bibliotheksordner.</span></div></div>`}
+    </div></div></div></div>`;
+  $("#theme").onclick = toggleTheme;
+}
+
+/* ---------- chat view ---------- */
+function renderChat(sid, data, ci, focusK) {
+  document.title = (data.s.title || "QSOPlayer") + " – Chat";
+  const base = `#/s/${encodeURIComponent(sid)}`;
+  if (!$(".app.chatapp") || root.dataset.sid !== sid) {
+    root.dataset.sid = sid;
+    root.innerHTML = `<div class="app chatapp" id="app">
+      <aside class="side">
+        <div class="side-head">
+          <a class="iconbtn" href="#/" title="Alle Mitschnitte">${ICON.home}</a>
+          <h1 title="${esc(data.s.title)}">${esc(data.s.title)}</h1>
+          <button class="iconbtn" id="theme" title="Hell/Dunkel">${ICON.moon}</button>
+        </div>
+        <div class="search"><input id="q" type="search" placeholder="Rufzeichen oder Text suchen"></div>
+        <div class="list" id="list"></div>
+      </aside>
+      <main class="chat" id="chat"></main>
+    </div>`;
+    $("#theme").onclick = toggleTheme;
+    $("#q").oninput = () => renderList();
+  }
+  const app = $("#app");
+  const narrow = matchMedia("(max-width:760px)").matches;
+  const showChat = !(narrow && location.hash.split("/").length <= 3 && ci === 0 && focusK === null && !location.hash.includes("/chat/"));
+  app.classList.toggle("open", showChat);
+
+  function renderList() {
+    const f = $("#q").value.trim().toLowerCase();
+    const el = $("#list");
+    el.innerHTML = "";
+    data.chats.forEach((c, i) => {
+      let hit = null;
+      if (f && c.all) return;
+      if (f) {
+        const inTitle = (c.title + " " + c.subtitle).toLowerCase().includes(f);
+        hit = c.msgs.find(m => (m.text + " " + partyLabel(m.party)).toLowerCase().includes(f));
+        if (!inTitle && !hit) return;
+      }
+      const last = hit || [...c.msgs].reverse().find(m => m.text && !m.heard && !m.noise) || c.msgs[c.msgs.length - 1];
+      const a = document.createElement("a");
+      a.className = "item" + (ci === i ? " active" : "");
+      a.href = `${base}/chat/${i}`;
+      a.innerHTML = (c.all ? ALL_AV : avatar(c.lead)) + `<div class="meta">
+        <div class="row"><div class="name">${c.all ? "📌 " : ""}${esc(c.title)}</div><div class="time">${esc(c.msgs[0].t.slice(0, 5))}</div></div>
+        <div class="row"><div class="prev">${last.side === "out" ? '<span style="color:var(--tick)">✓✓</span> ' : esc(partyLabel(last.party)) + ": "}🎤 ${esc(last.text || "(unverständlich)")}</div>
+        <div class="badge">${c.msgs.length}</div></div></div>`;
+      el.appendChild(a);
+    });
+  }
+  renderList();
+
+  const c = data.chats[ci];
+  player.load(c.msgs);
+  player.skipNoise = false;
+  const labels = [...new Set(c.msgs.filter(m => !m.noise).map(m => partyLabel(m.party)))];
+  const total = c.msgs.reduce((s, m) => s + m.dur, 0);
+  const chat = $("#chat");
+  chat.innerHTML = `<div class="chat-head">
+      <a class="iconbtn back" href="${base}" title="Zurück">${ICON.back}</a>
+      ${c.all ? ALL_AV : avatar(c.lead)}
+      <div class="t"><b>${esc(c.title)}</b><span id="sub">${esc(c.all ? `${data.chats.length - 1} QSOs · ${c.msgs.length} Durchgänge` : labels.join(", "))}</span></div>
+      <a class="pill ghost" href="${base}/call/${ci}" title="Als Anruf abspielen">${ICON.phone}<span>Anruf</span></a>
+      <button class="pill" id="pa">${ICON.play}<span>Alle abspielen</span></button>
+    </div><div class="msgs" id="msgs"></div>`;
+  $("#pa").onclick = () => { if (player.chain && player.playing()) player.stop(); else { player.chain = true; player.play(0); } };
+
+  const box = $("#msgs");
+  const day = data.s.date ? new Date(data.s.date + "T12:00:00").toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "";
+  let h = `<div class="chip">${esc([day, `${c.msgs[0].t.slice(0, 5)}–${c.msgs[c.msgs.length - 1].t.slice(0, 5)}`, c.msgs.length + " Durchgänge", fmt(total)].filter(Boolean).join(" · "))}</div>`;
+  if (c.subtitle) h += `<div class="chip">${esc(c.subtitle)}</div>`;
+  if (c.notes) h += `<div class="chip">${esc(c.notes)}</div>`;
+  let prev = null, lastQso = -1;
+  c.msgs.forEach((m, k) => {
+    if (c.all && m.qso !== lastQso) {
+      lastQso = m.qso; prev = null;
+      h += `<a class="chip qsochip" href="${base}/chat/${data.chatOfQso[m.qso]}" title="Zum Einzel-Chat">📞 ${esc(m.t.slice(0, 5))} · ${esc(data.qsoTitle(m.qso))}</a>`;
+    }
+    const out = m.side === "out";
+    const label = partyLabel(m.party);
+    const first = label !== prev; prev = label;
+    const col = m.heard || m.noise ? "var(--muted)" : m.party.color;
+    const long = m.text.length > 420;
+    const bars = (m.peaks || Array.from({ length: 40 }, (_, i) => 30 + 25 * Math.sin(i * 1.7 + m.n))).map(p => `<i style="height:${Math.max(10, p)}%"></i>`).join("");
+    h += `<div class="m ${out ? "out" : "in"} ${first ? "first" : ""} ${m.heard ? "heard" : ""}" id="m${k}">
+      <div class="b">
+        ${first ? `<div class="from" style="color:${esc(col)}">${m.heard ? "📻 " : ""}${esc(label)}</div>` : ""}
+        <div class="voice">
+          ${out ? "" : avatar(m.party, "vav")}
+          <button class="pp" data-k="${k}" title="Abspielen">${ICON.play}</button>
+          <div class="wv">
+            <div class="bars" data-k="${k}">${bars}</div>
+            <div class="vmeta"><span class="pos">${fmt(m.dur)}</span><span>${esc(m.file.replace(/\.[a-z0-9]+$/i, ""))}</span></div>
+          </div>
+          ${out ? avatar(m.party, "vav") : ""}
+        </div>
+        <div class="txt ${m.text ? "" : "unclear"} ${long ? "clamp" : ""}">${m.text ? esc(m.text) : "(kein verständlicher Text)"}${m.uncertain ? '<span class="unsure" title="Transkript unsicher">(?)</span>' : ""}</div>
+        ${long ? `<button class="more">Mehr anzeigen</button>` : ""}
+        <div class="ft"><a class="callbtn" href="${base}/call/${ci}/${k}" title="Ab hier als Anruf">📞</a>${esc(m.t)}${out ? " " + ICON.ticks : ""}</div><div class="clear"></div>
+      </div></div>`;
+  });
+  box.innerHTML = h;
+
+  box.onclick = e => {
+    const pp = e.target.closest(".pp");
+    if (pp) {
+      const k = +pp.dataset.k;
+      if (player.idx === k) player.toggle(); else { player.chain = false; player.play(k); }
+      return;
+    }
+    const bars = e.target.closest(".bars");
+    if (bars) {
+      const k = +bars.dataset.k, r = bars.getBoundingClientRect(), frac = (e.clientX - r.left) / r.width;
+      if (player.idx !== k) { player.chain = false; player.play(k, frac); } else player.seek(frac);
+      return;
+    }
+    const more = e.target.closest(".more");
+    if (more) {
+      const t = more.previousElementSibling;
+      t.classList.toggle("clamp");
+      more.textContent = t.classList.contains("clamp") ? "Mehr anzeigen" : "Weniger";
+    }
+  };
+
+  let shown = -1;
+  function paint(type) {
+    if (type === "time") {
+      if (player.idx < 0 || !player.audio.duration) return;
+      const bars = $$(`.bars[data-k="${player.idx}"] i`, box);
+      const n = Math.round(player.audio.currentTime / player.audio.duration * bars.length);
+      bars.forEach((b, i) => b.classList.toggle("on", i < n));
+      const pos = $(`#m${player.idx} .pos`, box);
+      if (pos) pos.textContent = fmt(player.audio.currentTime);
+      return;
+    }
+    if (shown >= 0 && shown !== player.idx) {
+      const m = $(`#m${shown}`, box);
+      if (m) {
+        m.classList.remove("playing");
+        $(".pp", m).innerHTML = ICON.play;
+        $$(".bars i", m).forEach(i => i.classList.remove("on"));
+        $(".pos", m).textContent = fmt(c.msgs[shown].dur);
+      }
+    }
+    shown = player.idx;
+    if (shown >= 0) {
+      const m = $(`#m${shown}`, box);
+      const on = !player.audio.paused;
+      if (m) {
+        m.classList.toggle("playing", on);
+        $(".pp", m).innerHTML = on ? ICON.pause : ICON.play;
+        if (player.chain && type === "change") m.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+      if (c.all) $("#sub").textContent = "▶ " + data.qsoTitle(c.msgs[shown].qso);
+    }
+    $("#pa span").textContent = player.chain && player.playing() ? "Stopp" : "Alle abspielen";
+    $("#pa").firstChild.outerHTML = player.chain && player.playing() ? ICON.pause : ICON.play;
+  }
+  player.subs.add(paint);
+  if (focusK !== null && $(`#m${focusK}`, box)) {
+    const m = $(`#m${focusK}`, box);
+    m.scrollIntoView({ block: "center" });
+    m.classList.add("playing");
+    setTimeout(() => player.idx !== focusK && m.classList.remove("playing"), 1800);
+  }
+  $(".item.active")?.scrollIntoView({ block: "nearest" });
+  view = { name: "chat", cleanup() { player.subs.delete(paint); player.stop(); } };
+}
+
+/* ---------- call view ---------- */
+function renderCall(sid, data, ci, startK) {
+  const c = data.chats[ci];
+  const base = `#/s/${encodeURIComponent(sid)}`;
+  document.title = c.title + " – Anruf";
+  root.dataset.sid = "";
+  player.load(c.msgs);
+  player.skipNoise = store.get("skipNoise", true);
+  player.chain = true;
+
+  const total = c.msgs.reduce((s, m) => s + m.dur, 0);
+  const offsets = []; c.msgs.reduce((s, m, i) => (offsets[i] = s, s + m.dur), 0);
+  const rates = [1, 1.25, 1.5, 2];
+
+  root.innerHTML = `<div class="call" id="call">
+    <div class="bg" id="bg"></div>
+    <div class="call-top">
+      <a class="iconbtn" href="${base}/chat/${ci}" title="Zum Chat">${ICON.back}</a>
+      <div class="t"><b id="ctitle"></b><span id="csub"></span></div>
+      <button class="iconbtn" id="theme" title="Hell/Dunkel" hidden>${ICON.moon}</button>
+      <a class="iconbtn" href="#/" title="Alle Mitschnitte">${ICON.home}</a>
+    </div>
+    <div class="enc">🔒 Amateurfunk – unverschlüsselt, wie es sich gehört</div>
+    <div class="stage" id="stage">
+      <div class="big" id="big"><div class="ring" id="r1"></div><div class="ring r2" id="r2"></div><div id="bigav"></div></div>
+      <div class="who"><b id="wname"></b><span id="wmeta"></span></div>
+      <div class="state" id="state"></div>
+      <div class="caption" id="cap" aria-live="polite"></div>
+      <div class="cap-meta" id="capmeta"></div>
+    </div>
+    <div class="strip" id="strip"></div>
+    <div class="timeline" id="tl">${c.msgs.map((m, i) => `<i data-i="${i}" style="flex:${Math.max(m.dur, .3)} 1 0;background:${esc(m.noise ? "#55646c" : m.party.color)}" title="${esc(m.t + " · " + partyLabel(m.party))}"></i>`).join("")}<div class="head" id="tlhead"></div></div>
+    <div class="tlmeta"><span id="elapsed">0:00</span><span id="clock"></span><span>${fmt(total)}</span></div>
+    <div class="controls">
+      <button class="cbtn small" id="rate" data-tip="Geschwindigkeit"></button>
+      <button class="cbtn" id="prev" data-tip="Vorheriger Durchgang (←)">${ICON.prev}</button>
+      <button class="cbtn main" id="play" data-tip="Abspielen/Pause (Leertaste)">${ICON.play}</button>
+      <button class="cbtn" id="next" data-tip="Nächster Durchgang (→)">${ICON.next}</button>
+      <button class="cbtn small toggle" id="noise" data-tip="Rauschen überspringen">${ICON.noise}</button>
+      <a class="cbtn" id="tochat" href="${base}/chat/${ci}" data-tip="Chat-Ansicht">${ICON.chat}</a>
+      <button class="cbtn hang" id="hang" data-tip="Auflegen (Esc)">${ICON.hang}</button>
+    </div>
+  </div>`;
+
+  const el = id => document.getElementById(id);
+  const segs = $$("#tl i");
+  let cur = -1, words = [], strip = null;
+
+  function setRate(r) { store.set("rate", r); player.audio.playbackRate = r; el("rate").textContent = r + "×"; }
+  setRate(store.get("rate", 1));
+  el("rate").onclick = () => setRate(rates[(rates.indexOf(store.get("rate", 1)) + 1) % rates.length]);
+  el("noise").classList.toggle("on", player.skipNoise);
+  el("noise").onclick = () => { player.skipNoise = !player.skipNoise; store.set("skipNoise", player.skipNoise); el("noise").classList.toggle("on", player.skipNoise); };
+  el("play").onclick = () => { player.chain = true; if (player.idx < 0) player.play(cur >= 0 ? cur : first()); else player.toggle(); };
+  el("prev").onclick = () => step(-1);
+  el("next").onclick = () => step(1);
+  el("hang").onclick = () => { player.stop(); go(`${base}/chat/${ci}${cur >= 0 ? "/" + cur : ""}`); };
+  el("tochat").onclick = e => { e.preventDefault(); player.stop(); go(`${base}/chat/${ci}${cur >= 0 ? "/" + cur : ""}`); };
+  el("tl").onclick = e => {
+    const r = el("tl").getBoundingClientRect();
+    const t = (e.clientX - r.left) / r.width * total;
+    let i = offsets.findIndex((o, j) => t >= o && t < o + c.msgs[j].dur);
+    if (i < 0) i = c.msgs.length - 1;
+    player.chain = true;
+    player.play(i, (t - offsets[i]) / (c.msgs[i].dur || 1));
+  };
+  function first() { let k = 0; while (player.skipNoise && k < c.msgs.length - 1 && c.msgs[k].noise) k++; return k; }
+  function step(d) {
+    const from = cur >= 0 ? cur : 0;
+    const j = player.nextIndex(from, d);
+    if (j >= 0 && j < c.msgs.length) { player.chain = true; if (player.playing() || player.idx >= 0) player.play(j); else show(j); }
+  }
+
+  function buildStrip(m) {
+    const ids = new Set();
+    const qsoMsgs = c.msgs.filter(x => x.qso === m.qso);
+    for (const x of qsoMsgs) if (!x.noise) ids.add(x.party.id);
+    const ps = [...ids].map(id => data.parties[id]);
+    const home = ps.filter(p => p.side === "home"), rest = ps.filter(p => p.side !== "home");
+    const grp = list => list.length ? `<div class="grp">${list.map(p => `<div class="p" data-id="${esc(p.id)}">${avatar(p)}<small>${esc(p.name || p.call || p.id)}</small></div>`).join("")}</div>` : "";
+    el("strip").innerHTML = grp(rest) + grp(home);
+    strip = m.qso;
+  }
+
+  function show(k) {
+    cur = k;
+    const m = c.msgs[k];
+    if (!m) return;
+    const p = m.party;
+    if (strip !== m.qso) buildStrip(m);
+    $$("#strip .p").forEach(x => x.classList.toggle("on", x.dataset.id === p.id));
+    const q = data.s.qsos[m.qso];
+    el("ctitle").textContent = c.all ? q.title : c.title;
+    el("csub").textContent = (c.all ? q.subtitle : c.subtitle) || data.s.title;
+    el("bigav").innerHTML = avatar(p);
+    el("big").style.setProperty("--ring", m.noise ? "#8696a0" : p.color);
+    const bg = el("bg");
+    if (p.imageUrl) { bg.style.backgroundImage = `url('${p.imageUrl}')`; bg.classList.add("on"); } else bg.classList.remove("on");
+    el("wname").textContent = m.noise ? "Rauschen" : (p.call || p.name || p.id);
+    const meta = [];
+    if (p.name && p.call) meta.push(p.name);
+    if (p.dok) meta.push("DOK " + p.dok);
+    if (p.locator) meta.push(p.locator);
+    meta.push(p.side === "home" ? (p.kind === "recording" ? "eigene Station · Aufnahme" : "eigene Station") : p.kind === "monitor" ? "mitgehört" : p.kind === "noise" ? "" : "Gegenstation");
+    el("wmeta").textContent = meta.filter(Boolean).join(" · ");
+    const cap = el("cap");
+    if (m.text) {
+      const parts = m.text.split(/(\s+)/);
+      cap.className = "caption";
+      cap.innerHTML = parts.map(w => /^\s+$/.test(w) ? w : `<span class="w">${esc(w)}</span>`).join("") + (m.uncertain ? ' <span class="w on">(?)</span>' : "");
+      words = $$(".w", cap);
+    } else {
+      cap.className = "caption unclear";
+      cap.textContent = m.noise ? "(nur Rauschen)" : "(kein verständlicher Text)";
+      words = [];
+    }
+    cap.scrollTop = 0;
+    el("capmeta").textContent = `${m.t} · Durchgang ${k + 1} von ${c.msgs.length}`;
+    el("clock").textContent = m.t;
+    segs.forEach((s, i) => { s.classList.toggle("done", i < k); s.classList.toggle("cur", i === k); });
+    history.replaceState(null, "", `${base}/call/${ci}/${k}`);
+    paintTime();
+  }
+
+  function paintTime() {
+    const m = c.msgs[cur];
+    if (!m) return;
+    const t = player.idx === cur ? (player.audio.currentTime || 0) : 0;
+    const d = player.idx === cur && isFinite(player.audio.duration) ? player.audio.duration : m.dur || 1;
+    const frac = Math.min(1, t / d);
+    const n = Math.ceil(frac * words.length);
+    words.forEach((w, i) => w.classList.toggle("on", i < n));
+    if (n && words[n - 1]) {
+      const cap = el("cap"), w = words[n - 1];
+      if (w.offsetTop > cap.scrollTop + cap.clientHeight - 30) cap.scrollTop = w.offsetTop - 30;
+    }
+    const el2 = offsets[cur] + frac * m.dur;
+    el("elapsed").textContent = fmt(el2);
+    el("tlhead").style.left = (total ? el2 / total * 100 : 0) + "%";
+  }
+
+  function paint(type) {
+    if (type === "time") { paintTime(); return; }
+    if (type === "end") { el("state").textContent = "Mitschnitt zu Ende"; el("state").className = "state paused"; }
+    if (type === "blocked") { el("state").textContent = "Bereit – ▶ drücken"; el("state").className = "state paused"; }
+    if (player.idx >= 0 && player.idx !== cur) show(player.idx);
+    const on = player.playing();
+    el("play").innerHTML = on ? ICON.pause : ICON.play;
+    el("stage").classList.toggle("speaking", on);
+    if (type === "change") {
+      el("state").className = "state" + (on ? "" : " paused");
+      el("state").textContent = on ? (c.msgs[cur]?.noise ? "Rauschen …" : "spricht …") : player.idx >= 0 ? "pausiert" : (cur >= 0 ? "Bereit – ▶ drücken" : "");
+    }
+  }
+  player.subs.add(paint);
+
+  // level rings
+  let raf = 0, smooth = 0;
+  const peakLevel = () => {
+    const m = c.msgs[player.idx];
+    if (!m || !m.peaks || !player.audio.duration) return 0;
+    const i = Math.min(m.peaks.length - 1, Math.floor(player.audio.currentTime / player.audio.duration * m.peaks.length));
+    return m.peaks[i] / 100;
+  };
+  function tick() {
+    let lv = player.playing() ? (player.analyser ? player.level() : peakLevel() * .7) : 0;
+    smooth = smooth * .7 + lv * .3;
+    el("r1").style.transform = `scale(${1 + smooth * .35})`;
+    el("r2").style.transform = `scale(${1 + smooth * .7})`;
+    el("r2").style.opacity = player.playing() ? String(.15 + smooth * .5) : "0";
+    raf = requestAnimationFrame(tick);
+  }
+  raf = requestAnimationFrame(tick);
+
+  const keys = e => {
+    if (e.target.closest("input,textarea")) return;
+    if (e.key === " ") { e.preventDefault(); el("play").click(); }
+    else if (e.key === "ArrowRight") step(1);
+    else if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === "Escape") el("hang").click();
+  };
+  document.addEventListener("keydown", keys);
+
+  const k0 = startK !== null && startK >= 0 && startK < c.msgs.length ? startK : first();
+  show(k0);
+  player.play(k0);
+  view = { name: "call", cleanup() { cancelAnimationFrame(raf); document.removeEventListener("keydown", keys); player.subs.delete(paint); player.stop(); } };
+}
+
+route();

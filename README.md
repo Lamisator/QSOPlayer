@@ -1,0 +1,43 @@
+# QSOPlayer
+
+Plays back recorded amateur radio QSOs – as a **WhatsApp-style chat** (voice messages with
+waveform and transcript) or as a **call view** that looks like a phone call: the station that
+is speaking is shown big (with picture, if there is one), its words light up as the audio plays,
+and a timeline shows the whole QSO.
+
+One Go binary, web UI embedded, no database, no external requests.
+
+## Run locally
+
+```sh
+go build -o qsoplayer .
+./qsoplayer serve -lib /path/to/library -open
+```
+
+Opens `http://127.0.0.1:8737/`. The library is a folder with session folders and/or `.qsop`
+packages – see [FORMAT.md](FORMAT.md).
+
+| command | |
+|---|---|
+| `qsoplayer serve [-lib DIR] [-addr HOST:PORT] [-open]` | web player (env `QSOPLAYER_LIB`, `QSOPLAYER_ADDR`) |
+| `qsoplayer validate PATH…` | check session folders or packages |
+| `qsoplayer pack DIR [OUT.qsop]` | zip a session folder into one package |
+
+Sessions are reloaded when their `session.json` (or package) changes – no restart needed.
+
+## Using it
+
+- **Library** – every session with QSO count and audio length; open it as *Chat* or *Anruf*.
+- **Chat** – one chat per QSO plus "📌 Alle QSOs". Play single overs, click the waveform to seek,
+  "Alle abspielen" plays a chat in order, the search finds calls and words. Hover a bubble and
+  click 📞 to continue from there as a call.
+- **Anruf** – space = play/pause, ←/→ = previous/next over, Esc = hang up (back to the chat at
+  the current over). Click the timeline to jump. Speed 1×–2×; the noise button skips
+  transmissions that are only noise. The URL always points at the current over.
+- Party pictures: drop `images/<party id>.jpg` (or png/webp/svg) into a session folder.
+
+## As a web application
+
+It binds to `127.0.0.1` by default. QSOPlayer has **no login**; to put it on the internet,
+run it behind a reverse proxy with authentication (e.g. the passkey gate used for other
+services) and keep `-addr` on localhost.
