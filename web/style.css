@@ -216,6 +216,9 @@ button.iconbtn{font:inherit}
   .b{min-width:0;max-width:92%}
   .pill span{display:none}
   .chat-head{padding:10px 10px;gap:8px}
+  .card{flex-wrap:wrap}
+  .card .meta{flex:1 1 calc(100% - 70px)}
+  .card .acts{width:100%;justify-content:flex-end}
   .strip .p{width:50px}
   .strip .grp+.grp{padding-left:10px}
   .strip{gap:10px}

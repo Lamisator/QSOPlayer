@@ -279,7 +279,7 @@ async function renderLibrary() {
   const intro = local
     ? `Als Chat lesen oder wie einen Anruf abspielen. <b>Alles läuft in deinem Browser</b>: ${esc(ext)}-Dateien werden nur auf diesem Gerät geöffnet und gespeichert, nichts wird hochgeladen. Eine ${esc(ext)}-Datei hierher ziehen oder öffnen.`
     : `Als Chat lesen oder wie einen Anruf abspielen.${info.readOnly ? "" : ` Eine <b>${esc(ext)}</b>-Datei hierher ziehen, um sie zu öffnen.`}`;
-  root.innerHTML = `<div class="app"><div class="chat" id="libchat"><div class="chat-head">
+  root.innerHTML = `<div class="app open"><div class="chat" id="libchat"><div class="chat-head">
       <div class="av" style="background-color:var(--accent)"><img src="icon.svg" alt="" width="40" height="40"></div>
       <div class="t"><b>QSOPlayer</b><span>${list.length} Mitschnitt${list.length === 1 ? "" : "e"}${local ? " · im Browser" : info.version ? " · v" + esc(info.version) : ""}</span></div>
       ${info.readOnly ? "" : `<label class="pill" title="${ext}-Datei öffnen">${ICON.open}<span>Öffnen</span><input type="file" id="file" accept="${ext}" hidden></label>`}
