@@ -273,6 +273,7 @@ let view = null; // {name, cleanup}
 function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
 window.addEventListener("hashchange", route);
 async function route() {
+  if (window.Boombox) Boombox.unmount();
   const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   if (view && view.cleanup) view.cleanup();
   view = null;
@@ -293,6 +294,10 @@ async function route() {
 }
 
 /* ---------- library ---------- */
+/* the 3D boombox above the cassettes (boombox.js is a module and may arrive after this script) */
+function mountStage() { const el = $("#stage"); if (el && window.Boombox) Boombox.mount(el); }
+document.addEventListener("boombox", mountStage);
+
 /* [{frequency, mode}, …] -> "2 m · 70 cm · USB" */
 function rigSummary(rigs) {
   if (!rigs || !rigs.length) return "";
@@ -315,8 +320,8 @@ async function renderLibrary() {
       <div class="t"><b>QSOPlayer</b><span>${list.length} Mitschnitt${list.length === 1 ? "" : "e"}${local ? " · im Browser" : info.version ? " · v" + esc(info.version) : ""}</span></div>
       ${info.readOnly ? "" : `<label class="pill" title="${ext}-Datei öffnen">${ICON.open}<span>Öffnen</span><input type="file" id="file" accept="${ext}" hidden></label>`}
       <button class="iconbtn" id="theme" title="Hell/Dunkel">${ICON.moon}</button></div>
-    <div class="libwrap"><div class="lib">
-      <h2>Mitschnitte</h2><p class="sub">${intro}</p>
+    <div class="libwrap"><div class="stage" id="stage" aria-hidden="true"><div class="stage-hint">Wähle eine Kassette – sie wird eingelegt und abgespielt.</div></div><div class="lib">
+      <h2>Kassetten</h2><p class="sub">${intro}</p>
       <div class="notice" id="notice" hidden></div>
       ${list.length ? list.map(s => `
         <div class="card">
@@ -335,6 +340,22 @@ async function renderLibrary() {
         </div>`).join("") : `<div class="card"><div class="meta"><b>Noch keine Mitschnitte</b><span>${local ? `Öffne eine ${ext}-Datei oder zieh sie hierher – sie bleibt auf diesem Gerät.` : `Lege Sitzungsordner (mit session.json) oder ${ext}-Dateien in den Bibliotheksordner${info.readOnly ? "" : " oder öffne eine " + ext + "-Datei"}.`}</span></div></div>`}
     </div></div><div class="drop" id="drop" hidden><div>${ICON.open}<b>${ext}-Datei loslassen zum Öffnen</b></div></div></div></div>`;
   $("#theme").onclick = toggleTheme;
+  mountStage();
+  let busy = false;
+  // a QSO is opened: its cassette goes into the boombox, PLAY is pressed, then the QSO opens
+  const playTape = async (id, href) => {
+    if (busy) return;
+    busy = true;
+    const s = list.find(x => x.id === id) || (await s0.list().catch(() => [])).find(x => x.id === id) || { title: id };
+    try { if (window.Boombox) await Boombox.insertAndPlay(s.title, [s.date, s.qsos ? s.qsos + " QSOs" : "", fmt(s.duration)].filter(Boolean).join(" · ")); }
+    finally { busy = false; go(href); }
+  };
+  $("#libchat").addEventListener("click", e => {
+    const a = e.target.closest('a[href^="#/s/"]');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    playTape(decodeURIComponent(a.getAttribute("href").split("/")[2]), a.getAttribute("href"));
+  });
   if (info.readOnly) return;
 
   const notice = (msg, bad) => { const n = $("#notice"); n.hidden = false; n.className = "notice" + (bad ? " bad" : ""); n.innerHTML = msg; };
@@ -353,7 +374,8 @@ async function renderLibrary() {
       return;
     }
     delete cache[res.id];
-    go(`#/s/${encodeURIComponent(res.id)}/chat/0`);
+    $("#notice").hidden = true;
+    playTape(res.id, `#/s/${encodeURIComponent(res.id)}/chat/0`);
   }
   $("#file").onchange = e => { const f = e.target.files[0]; if (f) upload(f); e.target.value = ""; };
   const pane = $("#libchat"), drop = $("#drop");

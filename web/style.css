@@ -19,6 +19,7 @@
   --shadow:0 1px .5px rgba(0,0,0,.3);
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--text);font:14.2px/1.4 "Segoe UI",Helvetica,Arial,system-ui,sans-serif;overflow:hidden}
 button{font:inherit;color:inherit}
@@ -238,3 +239,14 @@ button.iconbtn{font:inherit}
   .caption{min-height:70px}
   .strip{display:none}
 }
+
+/* ---------- start page: the boombox ---------- */
+.stage{position:relative;height:clamp(240px,50vh,560px);margin:-28px -16px 22px;overflow:hidden;
+  background:radial-gradient(ellipse 70% 60% at 50% 38%,#4a4f58 0%,#2a2d33 55%,#16181c 100%)}
+.stage::after{content:"";position:absolute;left:0;right:0;bottom:0;height:22%;background:linear-gradient(#0000,#0000002e);pointer-events:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .6s}
+.stage.ready canvas{opacity:1}
+.stage.leaving canvas{opacity:.0;transition:opacity .22s}
+.stage.no3d{display:none}
+.stage-hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#ffffffa8;font-size:12.5px;z-index:1;pointer-events:none;letter-spacing:.2px}
+@media (max-width:760px){.stage{height:clamp(200px,38vh,340px)}}

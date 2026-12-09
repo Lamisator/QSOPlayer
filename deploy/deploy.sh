@@ -5,8 +5,8 @@ set -euo pipefail
 HOST=${1:-root@k-inf1-server.kloeck-it.de}
 DIR=${2:-/srv/docker/qsoplayer}
 cd "$(dirname "$0")/.."
-FILES="index.html app.js standalone.js style.css icon.svg"
-for f in $FILES; do [ -f "web/$f" ] || { echo "web/$f missing" >&2; exit 1; }; done
+FILES="index.html app.js standalone.js style.css icon.svg boombox.js boombox.glb vendor"
+for f in $FILES; do [ -e "web/$f" ] || { echo "web/$f missing" >&2; exit 1; }; done
 ssh -o BatchMode=yes "$HOST" "mkdir -p $DIR/site.new && rm -rf $DIR/site.new/*"
 tar -C web -cf - $FILES | ssh -o BatchMode=yes "$HOST" "tar -C $DIR/site.new -xf -"
 # nginx.conf is bind-mounted as a single file: overwrite it in place (same inode), never replace it

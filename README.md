@@ -29,6 +29,11 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
 ## Using it
 
 - **Library** – every session with QSO count and audio length; open it as *Chat* or *Anruf*.
+- **Boombox** – the start page shows a 3D boombox (`web/boombox.js`, three.js in `web/vendor/`).
+  Opening a session puts a cassette with its title into the deck, PLAY goes down, the reels
+  turn, then the session opens. The model `web/boombox.glb` was made with Meshy and prepared by
+  `tools/boombox-split.py` (keys as separate nodes, smaller textures). Without WebGL the stage is
+  hidden; with *reduce motion* the session opens straight away.
 - **Chat** – one chat per QSO plus "📌 Alle QSOs". Play single overs, click the waveform to seek,
   "Alle abspielen" plays a chat in order, the search finds calls and words. Hover a bubble and
   click 📞 to continue from there as a call.

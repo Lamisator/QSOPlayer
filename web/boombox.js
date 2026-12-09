@@ -1,0 +1,326 @@
+/* QSOPlayer start page: a 3D boombox (model made with Meshy, boombox.glb). When a QSO is opened, a
+   cassette with its title is put into the deck, PLAY goes down and the reels turn; then the QSO opens.
+   Cassette, door, key symbols and sounds are made here; the six transport keys are separate meshes
+   in the model (key0 … key5, split off in tools/boombox-split.py) so that they can move. */
+import * as THREE from "./vendor/three.module.min.js";
+import { GLTFLoader } from "./vendor/GLTFLoader.js";
+import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
+
+// positions in model units (the model is about 1.9 wide, front at z ≈ 0.28), see tools/boombox-split.py
+const DECK = { x: 0, y: -0.144, z: 0.262, w: 0.44, h: 0.276 };      // where the cassette sits
+const DOOR = { y0: -0.40, y1: 0.075, w: 0.54, z: 0.292 };             // smoked glass, hinged at the bottom
+const KEYS = { xs: [-0.314, -0.187, -0.062, 0.063, 0.189, 0.314], top: 0.426, z: 0.115, press: 0.028 };
+const SYMBOLS = ["●", "▶", "◀◀", "▶▶", "■", "⏏"];
+const PLAY = 1;
+
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+let st = null; // the mounted stage
+
+function canvasTexture(w, h, draw) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+function fitText(g, text, max, size, weight = "600") {
+  let s = size;
+  do { g.font = `${weight} ${s}px "Segoe UI",Helvetica,Arial,sans-serif`; s -= 2; } while (g.measureText(text).width > max && s > 12);
+}
+
+/* the front of a compact cassette with a label for this QSO; the reels are separate meshes */
+function cassetteFace(title, sub) {
+  return canvasTexture(1024, 642, (g, w, h) => {
+    g.fillStyle = "#1b1d22"; roundRect(g, 0, 0, w, h, 34); g.fill();
+    for (const [x, y] of [[40, 40], [w - 40, 40], [40, h - 40], [w - 40, h - 40], [w / 2, h - 52]]) {
+      g.fillStyle = "#0b0c0e"; g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill();
+    }
+    // label
+    const lx = 62, ly = 46, lw = w - 124, lh = 400;
+    g.fillStyle = "#f3ead2"; roundRect(g, lx, ly, lw, lh, 18); g.fill();
+    g.fillStyle = "#e0542e"; g.fillRect(lx, ly + 112, lw, 16);
+    g.fillStyle = "#f2a531"; g.fillRect(lx, ly + 136, lw, 16);
+    g.fillStyle = "#1b1d22"; g.textBaseline = "alphabetic";
+    fitText(g, title || "QSO", lw - 120, 76, "700");
+    g.fillText(title || "QSO", lx + 34, ly + 84);
+    g.font = '700 40px "Segoe UI",Helvetica,Arial,sans-serif';
+    g.fillStyle = "#e0542e"; g.fillText("A", lx + lw - 66, ly + 84);
+    g.fillStyle = "#444";
+    fitText(g, sub || "", lw - 70, 40, "600");
+    g.fillText(sub || "", lx + 34, ly + lh - 30);
+    // window with tape
+    const wx = 262, wy = ly + 180, ww = w - 524, wh = 150;
+    g.fillStyle = "#0e0f12"; roundRect(g, wx - 70, wy - 14, ww + 140, wh + 28, 70); g.fill();
+    g.fillStyle = "#2b2116"; roundRect(g, wx, wy, ww, wh, 16); g.fill();
+    g.fillStyle = "#5b3a22"; g.beginPath(); g.arc(wx + 40, wy + wh / 2, 62, 0, 7); g.fill();
+    g.beginPath(); g.arc(wx + ww - 40, wy + wh / 2, 40, 0, 7); g.fill();
+    // bottom with the tape head openings
+    g.fillStyle = "#26282e";
+    g.beginPath(); g.moveTo(150, h); g.lineTo(200, h - 92); g.lineTo(w - 200, h - 92); g.lineTo(w - 150, h); g.fill();
+    g.fillStyle = "#0b0c0e";
+    for (const x of [300, w / 2 - 40, w / 2 + 40 - 50, w - 350]) g.fillRect(x, h - 50, 50, 30);
+    g.fillStyle = "#9a9a9a"; g.font = '500 24px "Segoe UI",Helvetica,Arial,sans-serif';
+    g.fillText("QSOPlayer · C90", 70, h - 24);
+  });
+}
+
+function reelTexture() {
+  return canvasTexture(256, 256, (g, w) => {
+    const c = w / 2;
+    g.clearRect(0, 0, w, w);
+    g.fillStyle = "#f4f1ea"; g.beginPath(); g.arc(c, c, 120, 0, 7); g.fill();
+    g.fillStyle = "#1b1d22"; g.beginPath(); g.arc(c, c, 54, 0, 7); g.fill();
+    g.fillStyle = "#f4f1ea";
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3;
+      g.save(); g.translate(c, c); g.rotate(a); g.fillRect(-9, 30, 18, 26); g.restore();
+    }
+    g.strokeStyle = "#c9c2b4"; g.lineWidth = 6;
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2 * Math.PI / 3;
+      g.beginPath(); g.arc(c + Math.cos(a) * 88, c + Math.sin(a) * 88, 18, 0, 7); g.stroke();
+    }
+  });
+}
+
+function makeCassette(title, sub) {
+  const grp = new THREE.Group();
+  const { w, h } = DECK, d = 0.04;
+  const shell = new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.45, metalness: 0.05 });
+  const face = new THREE.MeshStandardMaterial({ map: cassetteFace(title, sub), roughness: 0.6 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [shell, shell, shell, shell, face, shell]);
+  grp.add(body);
+  const reelMat = new THREE.MeshStandardMaterial({ map: reelTexture(), transparent: true, roughness: 0.5 });
+  const r = 0.031;
+  grp.reels = [-1, 1].map(s => {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), reelMat);
+    // window centre on the face texture: x 262+40 … 762-40 of 1024, y 226+75 of 642
+    m.position.set(s * w * (250 / 1024), h * (0.5 - 301 / 642), d / 2 + 0.0015);
+    grp.add(m);
+    return m;
+  });
+  return grp;
+}
+
+function symbolMaterial(sym, active) {
+  return new THREE.MeshBasicMaterial({
+    transparent: true, depthWrite: false,
+    map: canvasTexture(128, 128, (g, w) => {
+      g.clearRect(0, 0, w, w);
+      g.fillStyle = sym === "●" ? "#d8321f" : active ? "#0a8f3c" : "#26282d";
+      g.font = `700 ${sym.length > 1 ? 54 : 76}px "Segoe UI Symbol","DejaVu Sans",Arial,sans-serif`;
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(sym, w / 2, w / 2 + 4);
+    }),
+  });
+}
+
+/* short mechanical sounds, synthesized (no audio files) */
+const sfx = {
+  ctx: null,
+  get() {
+    if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    return this.ctx;
+  },
+  click(vol = 0.5, freq = 1800, len = 0.05, thump = 120) {
+    const c = this.get(); if (!c) return;
+    const t = c.currentTime, n = Math.floor(c.sampleRate * len), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+    const s = c.createBufferSource(); s.buffer = b;
+    const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = freq; f.Q.value = 0.9;
+    const gn = c.createGain(); gn.gain.value = vol;
+    s.connect(f).connect(gn).connect(c.destination); s.start(t);
+    const o = c.createOscillator(), og = c.createGain();
+    o.frequency.setValueAtTime(thump, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.08);
+    og.gain.setValueAtTime(vol * 0.8, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    o.connect(og).connect(c.destination); o.start(t); o.stop(t + 0.12);
+  },
+  motor(dur) {
+    const c = this.get(); if (!c) return;
+    const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.type = "sawtooth"; o.frequency.setValueAtTime(52, t); o.frequency.linearRampToValueAtTime(60, t + 0.3);
+    const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 300;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.15); g.gain.setValueAtTime(0.05, t + dur - 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f).connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
+    const n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const s = c.createBufferSource(); s.buffer = b;
+    const hf = c.createBiquadFilter(); hf.type = "highpass"; hf.frequency.value = 4000;
+    const hg = c.createGain(); hg.gain.setValueAtTime(0.0001, t); hg.gain.exponentialRampToValueAtTime(0.025, t + 0.3); hg.gain.setValueAtTime(0.025, t + dur - 0.2); hg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(hf).connect(hg).connect(c.destination); s.start(t);
+  },
+};
+
+let modelPromise = null;
+function loadModel() {
+  if (!modelPromise) modelPromise = new GLTFLoader().loadAsync("boombox.glb").then(g => g.scene);
+  return modelPromise;
+}
+
+function webglOK() {
+  try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; }
+}
+
+async function mount(el) {
+  unmount();
+  if (!webglOK()) { el.classList.add("no3d"); return; }
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  el.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(1.5, 2.5, 3); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xffc89a, 0.8); rim.position.set(-3, 1, -2); scene.add(rim);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+
+  const rig = new THREE.Group(); scene.add(rig);
+  // soft shadow on the floor
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.1), new THREE.MeshBasicMaterial({
+    transparent: true, depthWrite: false,
+    map: canvasTexture(256, 128, (g, w, h) => {
+      const r = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
+      r.addColorStop(0, "rgba(0,0,0,.55)"); r.addColorStop(1, "rgba(0,0,0,0)");
+      g.setTransform(1, 0, 0, h / w, 0, 0); g.fillStyle = r; g.fillRect(0, 0, w, w);
+    }),
+  }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -0.665; rig.add(shadow);
+
+  const s = st = { el, renderer, scene, camera, rig, raf: 0, keys: [], anim: null, alive: true, px: 0, py: 0, tx: 0, ty: 0, reels: 0, spin: 0 };
+
+  function resize() {
+    const w = el.clientWidth || 1, h = el.clientHeight || 1;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    // keep the whole boombox (1.9 × 1.34, plus room for the cassette coming in) in view
+    const vfov = THREE.MathUtils.degToRad(camera.fov), need = Math.max(1.55 / 2, 2.15 / 2 / camera.aspect);
+    const dist = need / Math.tan(vfov / 2) + 0.3;
+    camera.position.set(0, dist * 0.36, dist);
+    camera.lookAt(0, -0.02, 0);
+    camera.updateProjectionMatrix();
+  }
+  s.ro = new ResizeObserver(resize); s.ro.observe(el); resize();
+
+  s.onmove = e => {
+    const r = el.getBoundingClientRect();
+    s.tx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+    s.ty = ((e.clientY - r.top) / r.height - 0.5) * 2;
+  };
+  window.addEventListener("pointermove", s.onmove);
+
+  let last = performance.now();
+  function frame(now) {
+    if (!s.alive) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    s.px = lerp(s.px, s.anim ? 0 : s.tx, 0.04); s.py = lerp(s.py, s.anim ? 0 : s.ty, 0.04);
+    const idle = s.anim ? 0 : Math.sin(now / 2600) * 0.06;
+    rig.rotation.y = s.px * 0.28 + idle;
+    rig.rotation.x = s.py * 0.08;
+    if (s.anim) s.anim(now);
+    if (s.cassette) for (const r of s.cassette.reels) r.rotation.z -= s.spin * dt * 9;
+    renderer.render(scene, camera);
+    s.raf = requestAnimationFrame(frame);
+  }
+  s.raf = requestAnimationFrame(frame);
+
+  let model;
+  try { model = await loadModel(); } catch (e) { el.classList.add("no3d"); return; }
+  if (!s.alive) return;
+  model = model.clone(true);
+  model.traverse(o => {
+    const k = /^key(\d)$/.exec(o.name);
+    if (k) s.keys[+k[1]] = o;
+  });
+  rig.add(model);
+  // symbols on the front end of each key
+  s.keys.forEach((k, i) => {
+    if (!k) return;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.085), symbolMaterial(SYMBOLS[i], i === PLAY));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(KEYS.xs[i], KEYS.top + 0.002, KEYS.z);
+    k.add(m); // keys keep their world placement, so this follows the key down
+    k.userData.y0 = k.position.y;
+  });
+  // the hinged door of the deck
+  const door = new THREE.Group();
+  door.position.set(DECK.x, DOOR.y0, DOOR.z);
+  const dh = DOOR.y1 - DOOR.y0;
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.w - 0.03, dh - 0.03),
+    new THREE.MeshPhysicalMaterial({ color: 0x1a2430, metalness: 0, roughness: 0.06, transparent: true, opacity: 0.2, depthWrite: false }));
+  glass.position.y = dh / 2;
+  door.add(glass);
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xc9ccd1, metalness: 1, roughness: 0.25 });
+  for (const [w, h, x, y] of [[DOOR.w, 0.016, 0, 0.008], [DOOR.w, 0.016, 0, dh - 0.008], [0.016, dh, -DOOR.w / 2 + 0.008, dh / 2], [0.016, dh, DOOR.w / 2 - 0.008, dh / 2]]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.008), chrome);
+    bar.position.set(x, y, 0);
+    door.add(bar);
+  }
+  rig.add(door);
+  s.door = door;
+  el.classList.add("ready");
+}
+
+function unmount() {
+  if (!st) return;
+  st.alive = false;
+  cancelAnimationFrame(st.raf);
+  window.removeEventListener("pointermove", st.onmove);
+  st.ro.disconnect();
+  st.renderer.dispose();
+  st.renderer.domElement.remove();
+  st = null;
+}
+
+/* the cassette for this QSO goes in, PLAY goes down, the tape runs; resolves when it is time to open the QSO */
+function insertAndPlay(title, sub) {
+  const s = st;
+  if (!s || !s.door || reduced()) return Promise.resolve();
+  if (s.cassette) s.rig.remove(s.cassette);
+  const cas = s.cassette = makeCassette(title, sub);
+  s.rig.add(cas);
+  // from above the viewer to just in front of the open deck, then straight in
+  const start = new THREE.Vector3(0.05, 0.8, 1.3), mid = new THREE.Vector3(DECK.x, DECK.y + 0.02, 0.75), end = new THREE.Vector3(DECK.x, DECK.y, DECK.z);
+  const play = s.keys[PLAY];
+  const k = api.slow || 1, T = { open: 350 * k, fly: 750 * k, close: 300 * k, press: 150 * k, run: 1300 * k };
+  const t0 = performance.now();
+  let stage = 0;
+  return new Promise(done => {
+    const at = (a, b, now) => Math.min(1, Math.max(0, (now - t0 - a) / b));
+    const tOpen = 0, tFly = tOpen + T.open, tClose = tFly + T.fly, tPress = tClose + T.close + 120 * k, tRun = tPress + T.press, tEnd = tRun + T.run;
+    s.anim = now => {
+      const open = ease(at(tOpen, T.open, now)) * (1 - ease(at(tClose, T.close, now)));
+      s.door.rotation.x = open * 0.55;
+      const f = ease(at(tFly, T.fly, now));
+      if (f < 0.65) cas.position.lerpVectors(start, mid, f / 0.65); else cas.position.lerpVectors(mid, end, (f - 0.65) / 0.35);
+      const r = Math.max(0, 1 - f / 0.65);
+      cas.rotation.set(r * -0.5, r * 0.6, r * 0.35);
+      if (play) play.position.y = (play.userData.y0 || 0) - KEYS.press * ease(at(tPress, T.press, now));
+      s.spin = ease(at(tRun, 300, now));
+      if (stage === 0 && now - t0 >= tOpen) { stage = 1; sfx.click(0.25, 2500, 0.04, 200); }
+      if (stage === 1 && now - t0 >= tClose + T.close) { stage = 2; sfx.click(0.45, 1500, 0.06, 110); }
+      if (stage === 2 && now - t0 >= tPress + T.press) { stage = 3; sfx.click(0.6, 1100, 0.07, 90); sfx.motor(T.run / 1000 + 0.3); }
+      if (stage === 3 && now - t0 >= tEnd) { stage = 4; s.anim = null; s.el.classList.add("leaving"); setTimeout(done, 220); }
+    };
+  });
+}
+
+const api = window.Boombox = { mount, unmount, insertAndPlay, slow: 1 };
+document.dispatchEvent(new Event("boombox"));
