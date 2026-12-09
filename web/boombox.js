@@ -277,20 +277,22 @@ function unmount() {
   st = null;
 }
 
-// the way of a cassette between the hand (f = 0: above the viewer) and the deck (f = 1): to just in
-// front of the open deck, then straight in
-const PATH = { start: new THREE.Vector3(0.05, 0.8, 1.3), mid: new THREE.Vector3(DECK.x, DECK.y + 0.02, 0.75), end: new THREE.Vector3(DECK.x, DECK.y, DECK.z) };
+// the way of a cassette between the hand (f = 0: high above the deck) and the deck (f = 1), in the
+// door's own coordinates: the cassette is held by the door, so it is dropped into the opened door
+// from the top and goes in with the door when it closes
+const SEAT = new THREE.Vector3(0, DECK.y - DOOR.y0, DECK.z - DOOR.z);
+const PATH = { start: new THREE.Vector3(0.05, SEAT.y + 1.45, 0.15), mid: new THREE.Vector3(0, SEAT.y + 0.36, SEAT.z), end: SEAT };
 function flyPath(cas, f) {
-  if (f < 0.65) cas.position.lerpVectors(PATH.start, PATH.mid, f / 0.65); else cas.position.lerpVectors(PATH.mid, PATH.end, (f - 0.65) / 0.35);
-  const r = Math.max(0, 1 - f / 0.65);
-  cas.rotation.set(r * -0.5, r * 0.6, r * 0.35);
+  if (f < 0.6) cas.position.lerpVectors(PATH.start, PATH.mid, f / 0.6); else cas.position.lerpVectors(PATH.mid, PATH.end, (f - 0.6) / 0.4);
+  const r = Math.max(0, 1 - f / 0.6);
+  cas.rotation.set(r * 0.4, r * 0.5, r * 0.3);
 }
 
 function putCassette(s, title, sub) {
-  if (s.cassette) s.rig.remove(s.cassette);
+  if (s.cassette) s.door.remove(s.cassette);
   const cas = s.cassette = makeCassette(title, sub);
   flyPath(cas, 0);
-  s.rig.add(cas);
+  s.door.add(cas);
   return cas;
 }
 
@@ -301,7 +303,7 @@ function eject(title, sub) {
   if (!s || !s.door) return Promise.resolve();
   const cas = putCassette(s, title, sub);
   flyPath(cas, 1);
-  if (reduced()) { s.rig.remove(cas); s.cassette = null; return Promise.resolve(); }
+  if (reduced()) { s.door.remove(cas); s.cassette = null; return Promise.resolve(); }
   const key = s.keys[EJECT];
   const k = api.slow || 1, T = { run: 700 * k, press: 150 * k, open: 350 * k, out: 750 * k, close: 300 * k };
   const tPress = T.run, tOpen = tPress + T.press, tOut = tOpen + T.open * 0.6, tClose = tOut + T.out, tEnd = tClose + T.close;
@@ -323,7 +325,7 @@ function eject(title, sub) {
       if (stage === 2 && now - t0 >= tClose + T.close) { stage = 3; sfx.click(0.45, 1500, 0.06, 110); }
       if (stage === 3 && now - t0 >= tEnd) {
         stage = 4; s.anim = null; s.spin = 0;
-        s.rig.remove(cas); s.cassette = null;
+        s.door.remove(cas); s.cassette = null;
         done();
       }
     };
