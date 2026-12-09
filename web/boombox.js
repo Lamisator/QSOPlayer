@@ -285,7 +285,8 @@ const PATH = { start: new THREE.Vector3(0.05, SEAT.y + 1.45, 0.15), mid: new THR
 function flyPath(cas, f) {
   if (f < 0.6) cas.position.lerpVectors(PATH.start, PATH.mid, f / 0.6); else cas.position.lerpVectors(PATH.mid, PATH.end, (f - 0.6) / 0.4);
   const r = Math.max(0, 1 - f / 0.6);
-  cas.rotation.set(r * 0.4, r * 0.5, r * 0.3);
+  // upside down: the heads sit at the top of the deck (under the keys), so the open tape edge faces up
+  cas.rotation.set(r * 0.4, r * 0.5, Math.PI + r * 0.3);
 }
 
 function putCassette(s, title, sub) {
