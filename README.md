@@ -29,12 +29,15 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
 ## Using it
 
 - **Library** – every session with QSO count and audio length; open it as *Anruf* (default) or *Chat*.
-- **Boombox** – the start page shows a 3D boombox (`web/boombox.js`, three.js in `web/vendor/`).
-  Opening a session opens the deck door, drops a cassette with its title into it from the top (upside down, open tape edge up – the heads sit under the keys), PLAY goes down, the reels
-  turn, then the session opens in the call view (a link without a view opens it too). ⏏
-  *Auswerfen* (call view, chat header) goes back: ⏏ goes down, the door opens and the cassette is lifted out of the top. The model `web/boombox.glb` was made with Meshy and prepared by
-  `tools/boombox-split.py` (keys as separate nodes, smaller textures). Without WebGL the stage is
-  hidden; with *reduce motion* the session opens straight away.
+- **Boombox** – opening a session pops up a 3D boombox (`web/boombox.js`, three.js in `web/vendor/`):
+  the deck door opens, a cassette with the session's title drops into it from the top (upside down,
+  open tape edge up – the heads sit under the keys), PLAY goes down, the reels turn, the popup
+  closes and the session opens in the call view (a link without a view opens it too). ⏏
+  *Auswerfen* (call view, chat header) goes back to the overview, where the boombox pops up again:
+  ⏏ goes down, the cassette is lifted out, the popup closes. The start page itself shows only the
+  cassettes. The model `web/boombox.glb` was made with Meshy and prepared by
+  `tools/boombox-split.py` (keys as separate nodes, smaller textures). Without WebGL or with
+  *reduce motion* there is no popup.
 - **Chat** – one chat per QSO plus "📌 Alle QSOs". Play single overs, click the waveform to seek,
   "Alle abspielen" plays a chat in order, the search finds calls and words. Hover a bubble and
   click 📞 to continue from there as a call.

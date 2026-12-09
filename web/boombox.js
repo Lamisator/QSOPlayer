@@ -1,4 +1,4 @@
-/* QSOPlayer start page: a 3D boombox (model made with Meshy, boombox.glb). When a QSO is opened, a
+/* QSOPlayer: a 3D boombox that pops up (model made with Meshy, boombox.glb). When a QSO is opened, a
    cassette with its title is put into the deck, PLAY goes down and the reels turn; then the QSO opens.
    Cassette, door, key symbols and sounds are made here; the six transport keys are separate meshes
    in the model (key0 … key5, split off in tools/boombox-split.py) so that they can move. */
@@ -173,9 +173,10 @@ function webglOK() {
   try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; }
 }
 
-async function mount(el, opts = {}) {
+/* resolves true once the boombox stands in el, false without WebGL or model */
+async function mount(el) {
   unmount();
-  if (!webglOK()) { el.classList.add("no3d"); return; }
+  if (!webglOK()) return false;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -230,8 +231,8 @@ async function mount(el, opts = {}) {
   s.raf = requestAnimationFrame(frame);
 
   let model;
-  try { model = await loadModel(); } catch (e) { el.classList.add("no3d"); return; }
-  if (!s.alive) return;
+  try { model = await loadModel(); } catch (e) { unmount(); return false; }
+  if (!s.alive) return false;
   model = model.clone(true);
   model.traverse(o => {
     const k = /^key(\d)$/.exec(o.name);
@@ -264,7 +265,7 @@ async function mount(el, opts = {}) {
   rig.add(door);
   s.door = door;
   el.classList.add("ready");
-  if (opts.eject) eject(opts.eject.title, opts.eject.sub);
+  return true;
 }
 
 function unmount() {
@@ -355,12 +356,12 @@ function insertAndPlay(title, sub) {
       if (stage === 0 && now - t0 >= tOpen) { stage = 1; sfx.click(0.25, 2500, 0.04, 200); }
       if (stage === 1 && now - t0 >= tClose + T.close) { stage = 2; sfx.click(0.45, 1500, 0.06, 110); }
       if (stage === 2 && now - t0 >= tPress + T.press) { stage = 3; sfx.click(0.6, 1100, 0.07, 90); sfx.motor(T.run / 1000 + 0.3); }
-      if (stage === 3 && now - t0 >= tEnd) { stage = 4; s.anim = null; s.el.classList.add("leaving"); setTimeout(done, 220); }
+      if (stage === 3 && now - t0 >= tEnd) { stage = 4; s.anim = null; done(); }
     };
   });
 }
 
 // slow: animation time factor; state(): what is in the deck (both for tests)
-const api = window.Boombox = { mount, unmount, insertAndPlay, eject, slow: 1,
+const api = window.Boombox = { mount, unmount, insertAndPlay, eject, preload: () => webglOK() && loadModel().catch(() => {}), slow: 1,
   state: () => st && { cassette: !!st.cassette, door: +(st.door ? st.door.rotation.x : 0).toFixed(2), spin: +st.spin.toFixed(2) } };
 document.dispatchEvent(new Event("boombox"));

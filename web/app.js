@@ -273,7 +273,7 @@ let view = null; // {name, cleanup}
 function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
 window.addEventListener("hashchange", route);
 async function route() {
-  if (window.Boombox) Boombox.unmount();
+  closeBoombox();
   const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   if (view && view.cleanup) view.cleanup();
   view = null;
@@ -295,16 +295,42 @@ async function route() {
 }
 
 /* ---------- library ---------- */
-/* the 3D boombox above the cassettes (boombox.js is a module and may arrive after this script) */
+/* the 3D boombox pops up while a cassette goes in or comes out (boombox.js is a module and may
+   arrive after this script) */
 let tape = null; // the cassette in the deck: the QSO that is open, ejected when going back to the start page
 const tapeLabel = (date, qsos, dur) => [date, qsos ? qsos + " QSOs" : "", dur ? fmt(dur) : ""].filter(Boolean).join(" · ");
-function mountStage() {
-  const el = $("#boombox");
-  if (!el || !window.Boombox) return;
-  Boombox.mount(el, { eject: tape });
-  tape = null;
+function closeBoombox() {
+  if (window.Boombox) Boombox.unmount();
+  document.querySelectorAll(".boompop").forEach(p => p.remove());
 }
-document.addEventListener("boombox", mountStage);
+async function boomboxPopup(run) {
+  if (!window.Boombox || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  closeBoombox();
+  const pop = document.createElement("div");
+  pop.className = "boompop";
+  pop.setAttribute("aria-hidden", "true");
+  pop.innerHTML = `<div class="boom" id="boombox"></div>`;
+  document.body.appendChild(pop);
+  let shown = false;
+  try {
+    if (!(await Boombox.mount(pop.firstChild)) || !pop.isConnected) return;
+    pop.classList.add("open");
+    shown = true;
+    await run();
+  } finally {
+    pop.classList.remove("open");
+    if (shown) await new Promise(r => setTimeout(r, 250));
+    if (pop.isConnected) { Boombox.unmount(); pop.remove(); }
+  }
+}
+// back on the start page: the cassette of the QSO that was open comes out
+function ejectTape() {
+  if (!tape || !window.Boombox || !$("#libchat")) return;
+  const t = tape;
+  tape = null;
+  boomboxPopup(() => Boombox.eject(t.title, t.sub));
+}
+document.addEventListener("boombox", ejectTape);
 
 /* [{frequency, mode}, …] -> "2 m · 70 cm · USB" */
 function rigSummary(rigs) {
@@ -328,7 +354,7 @@ async function renderLibrary() {
       <div class="t"><b>QSOPlayer</b><span>${list.length} Mitschnitt${list.length === 1 ? "" : "e"}${local ? " · im Browser" : info.version ? " · v" + esc(info.version) : ""}</span></div>
       ${info.readOnly ? "" : `<label class="pill" title="${ext}-Datei öffnen">${ICON.open}<span>Öffnen</span><input type="file" id="file" accept="${ext}" hidden></label>`}
       <button class="iconbtn" id="theme" title="Hell/Dunkel">${ICON.moon}</button></div>
-    <div class="libwrap"><div class="stage" id="boombox" aria-hidden="true"><div class="stage-hint">Wähle eine Kassette – sie wird eingelegt und abgespielt.</div></div><div class="lib">
+    <div class="libwrap"><div class="lib">
       <h2>Kassetten</h2><p class="sub">${intro}</p>
       <div class="notice" id="notice" hidden></div>
       ${list.length ? list.map(s => `
@@ -348,14 +374,15 @@ async function renderLibrary() {
         </div>`).join("") : `<div class="card"><div class="meta"><b>Noch keine Mitschnitte</b><span>${local ? `Öffne eine ${ext}-Datei oder zieh sie hierher – sie bleibt auf diesem Gerät.` : `Lege Sitzungsordner (mit session.json) oder ${ext}-Dateien in den Bibliotheksordner${info.readOnly ? "" : " oder öffne eine " + ext + "-Datei"}.`}</span></div></div>`}
     </div></div><div class="drop" id="drop" hidden><div>${ICON.open}<b>${ext}-Datei loslassen zum Öffnen</b></div></div></div></div>`;
   $("#theme").onclick = toggleTheme;
-  mountStage();
+  ejectTape();
+  if (window.Boombox) Boombox.preload();
   let busy = false;
-  // a QSO is opened: its cassette goes into the boombox, PLAY is pressed, then the QSO opens
+  // a QSO is opened: the boombox pops up, its cassette goes in, PLAY is pressed, then the QSO opens
   const playTape = async (id, href) => {
     if (busy) return;
     busy = true;
     const s = list.find(x => x.id === id) || (await s0.list().catch(() => [])).find(x => x.id === id) || { title: id };
-    try { if (window.Boombox) await Boombox.insertAndPlay(s.title, tapeLabel(s.date, s.qsos, s.duration)); }
+    try { await boomboxPopup(() => Boombox.insertAndPlay(s.title, tapeLabel(s.date, s.qsos, s.duration))); }
     finally { busy = false; go(href); }
   };
   $("#libchat").addEventListener("click", e => {
