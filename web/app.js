@@ -28,6 +28,7 @@ const ICON = {
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   eject: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5 4.8 13a1 1 0 0 0 .76 1.65h12.88A1 1 0 0 0 19.2 13Z"/><rect x="4.5" y="16.5" width="15" height="3" rx="1"/></svg>',
   boombox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 8V5h10v3"/><rect x="2.5" y="8" width="19" height="12" rx="2"/><circle cx="7.5" cy="14.5" r="2.6"/><circle cx="16.5" cy="14.5" r="2.6"/><path d="M10.5 11h3"/></svg>',
+  qsos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>',
   // the symbols printed on the boombox keys: drawn here, so they look the same on every device (no emoji fonts)
   kRec: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6.5"/></svg>',
   kPlay: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15L19.5 12Z"/></svg>',
@@ -776,12 +777,13 @@ function boxCallHTML(c, base, ci, total, segsHTML) {
       <div class="bx-gl" id="boombox"></div>
       <div class="bx-ui">
         <a class="bx-icon" style="${bxAt(-0.80, 0.465, -0.70, 0.565)}" href="${base}/chat/${ci}" title="Zum Chat">${ICON.back}</a>
-        <div class="bx-title" style="${bxAt(-0.62, 0.44, 0.62, 0.59)}"><b id="ctitle"></b><span id="csub"></span></div>
+        <div class="bx-title" style="${bxAt(-0.54, 0.44, 0.54, 0.59)}"><b id="ctitle"></b><span id="csub"></span></div>
+        <button class="bx-icon" id="qsos" style="${bxAt(0.575, 0.465, 0.675, 0.565)}" title="QSO wählen (Q)" aria-label="QSO wählen">${ICON.qsos}</button>
         <button class="bx-icon" id="skin" style="${bxAt(0.70, 0.465, 0.80, 0.565)}" title="Klassische Ansicht">${ICON.phone}</button>
         ${keys.map(([id, sym, tip], i) => `<button class="bx-key k${i}" id="${id}" style="${bxAt(Boombox.KEYS[i] - 0.06, 0.373, Boombox.KEYS[i] + 0.06, 0.47)}" title="${tip}" aria-label="${tip}"><span>${sym}</span></button>`).join("")}
         <button class="bx-knob" id="rate" style="${bxAt(-0.815, 0.195, -0.68, 0.267)}" title="Geschwindigkeit"></button>
         <button class="bx-knob toggle" id="noise" style="${bxAt(0.68, 0.195, 0.815, 0.267)}" title="Rauschen überspringen">${ICON.noise}</button>
-        <div class="bx-dial" style="${bxAt(-0.352, 0.15, 0.352, 0.287)}">
+        <div class="bx-dial" id="dial" style="${bxAt(-0.352, 0.15, 0.352, 0.287)}" title="QSO wählen" role="button" tabindex="0">
           <div class="scale"></div><div class="needle" id="needle"></div>
           <div class="l1"><span id="rig"></span><span class="dir" id="dir"></span><span class="clock" id="clock"></span></div>
           <div class="l2"><b id="wname"></b><span id="wmeta"></span></div>
@@ -877,6 +879,9 @@ function renderCall(sid, data, ci, startK, opt = {}) {
     tap("tochat", 0); tap("play", 1); tap("prev", 2); tap("next", 3);
     tap("stop", 4, () => { if (player.playing()) player.audio.pause(); });
     el("big").onclick = () => el("play").click();
+    el("qsos").onclick = () => { if (ready && !ejecting) openPicker(); };
+    el("dial").onclick = el("qsos").onclick;
+    el("dial").onkeydown = e => { if (e.key === "Enter") el("qsos").onclick(); };
     el("hang").onclick = async () => {
       if (!ready || ejecting) return;
       ejecting = true;
@@ -898,6 +903,46 @@ function renderCall(sid, data, ci, startK, opt = {}) {
     player.chain = true;
     player.play(i, (t - offsets[i]) / (c.msgs[i].dur || 1));
   };
+  // the QSO selector: a list of all QSOs of the session as a popup; picking one jumps there and closes it
+  let picker = null;
+  function closePicker() { if (picker) { picker.remove(); picker = null; } }
+  function openPicker() {
+    if (picker) return;
+    const curQso = c.msgs[cur]?.qso;
+    const qchats = data.chats.map((x, i) => [x, i]).filter(([x]) => !x.all);
+    picker = document.createElement("div");
+    picker.className = "qsopick";
+    picker.innerHTML = `<div class="qp-box" role="dialog" aria-modal="true" aria-label="QSO wählen">
+      <div class="qp-head"><b>QSO wählen</b><span>${qchats.length} QSOs · ${esc(data.s.title)}</span><button class="qp-x" title="Schließen (Esc)" aria-label="Schließen">×</button></div>
+      <div class="qp-list">${qchats.map(([x, i]) => {
+        const d = x.msgs.reduce((a, m) => a + m.dur, 0);
+        return `<button class="qp-row${x.qso === curQso ? " on" : ""}" data-q="${x.qso}" data-ci="${i}">${avatar(x.lead)}
+          <span class="qp-t"><b>${esc(x.title)}</b><small>${esc(x.subtitle || "")}</small></span>
+          <span class="qp-m"><b>${esc(x.msgs[0].t.slice(0, 5))}</b><small>${esc([x.rig ? band(x.rig.freq) : "", fmt(d)].filter(Boolean).join(" · "))}</small></span></button>`;
+      }).join("")}</div></div>`;
+    document.body.appendChild(picker);
+    picker.onclick = e => {
+      if (e.target === picker || e.target.closest(".qp-x")) { closePicker(); return; }
+      const r = e.target.closest(".qp-row");
+      if (r) pickQso(+r.dataset.q, +r.dataset.ci);
+    };
+    const on = $(".qp-row.on", picker) || $(".qp-row", picker);
+    if (on) { // only the list scrolls, never the boombox behind it
+      const list = $(".qp-list", picker);
+      list.scrollTop = on.offsetTop - list.offsetTop - (list.clientHeight - on.offsetHeight) / 2;
+      on.focus({ preventScroll: true });
+    }
+  }
+  function pickQso(q, qci) {
+    closePicker();
+    player.chain = true;
+    if (c.all || qci === ci) {
+      // the QSO is on this tape: wind to its first over and play
+      let k = c.msgs.findIndex(m => m.qso === q);
+      while (player.skipNoise && c.msgs[k + 1]?.qso === q && c.msgs[k].noise) k++;
+      if (k >= 0) player.play(k);
+    } else { player.stop(); go(`${base}/call/${qci}`); }
+  }
   function first() { let k = 0; while (player.skipNoise && k < c.msgs.length - 1 && c.msgs[k].noise) k++; return k; }
   function step(d) {
     const from = cur >= 0 ? cur : 0;
@@ -1020,6 +1065,22 @@ function renderCall(sid, data, ci, startK, opt = {}) {
 
   const keys = e => {
     if (e.target.closest("input,textarea")) return;
+    if (picker) {
+      if (e.key === "Escape") closePicker();
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const rows = $$(".qp-row", picker), i = rows.indexOf(document.activeElement);
+        const r = rows[Math.max(0, Math.min(rows.length - 1, (i < 0 ? 0 : i + (e.key === "ArrowDown" ? 1 : -1))))];
+        if (r) {
+          r.focus({ preventScroll: true });
+          const list = r.parentElement, y = r.offsetTop - list.offsetTop;
+          if (y < list.scrollTop) list.scrollTop = y;
+          else if (y + r.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = y + r.offsetHeight - list.clientHeight;
+        }
+      }
+      return;
+    }
+    if (box && (e.key === "q" || e.key === "Q")) { el("qsos").click(); return; }
     if (e.key === " ") { e.preventDefault(); el("play").click(); }
     else if (e.key === "ArrowRight") el("next").click();
     else if (e.key === "ArrowLeft") el("prev").click();
@@ -1030,7 +1091,7 @@ function renderCall(sid, data, ci, startK, opt = {}) {
 
   const k0 = startK !== null && startK >= 0 && startK < c.msgs.length ? startK : first();
   show(k0);
-  const thisView = view = { name: "call", cleanup() { cancelAnimationFrame(raf); document.removeEventListener("keydown", keys); player.subs.delete(paint); player.stop(); } };
+  const thisView = view = { name: "call", cleanup() { closePicker(); cancelAnimationFrame(raf); document.removeEventListener("keydown", keys); player.subs.delete(paint); player.stop(); } };
   if (!box) { player.play(k0); return; }
   // the boombox: the cassette goes in (unless it is in already), the boombox stands up, then it plays
   (async () => {

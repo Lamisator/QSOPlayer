@@ -44,7 +44,7 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
   (straight from the front, filling the window) and is the player – the deck window shows the
   station that speaks, the tuning dial QRG, mode, TX/RX, call, name and state with the needle at the
   frequency, the six keys work (their symbols are SVGs, not emoji, so they look the same everywhere; ● chat, ▶ play/pause, ◀◀/▶▶ overs, ■ stop, ⏏ eject: STOP, the
-  cassette comes out, back to the overview), speed and noise skip sit on the tweeters, the tape
+  cassette comes out, back to the overview), the list button at the top (or a click on the dial, or Q) opens the QSO selector – every QSO with picture, time, band and length; picking one winds the tape there and plays it, the popup closes – speed and noise skip sit on the tweeters, the tape
   counter under the deck, the QSO timeline on the bottom strip, the speaker cones move with the
   sound; transcript and stations below (beside it on a phone held sideways). Needs WebGL, else
   the normal call view.
