@@ -262,11 +262,15 @@ button.iconbtn{font:inherit}
 .bx-gl canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .bx-ui{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .5s}
 .bx-ui>*{position:absolute}
-.bx-below{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 16px max(12px,env(safe-area-inset-bottom));opacity:0;transition:opacity .5s}
+.bx-below{flex:none;height:clamp(150px,27vh,210px);display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 16px max(12px,env(safe-area-inset-bottom));opacity:0;transition:opacity .5s}
 .call.box.ready .bx-ui,.call.box.ready .bx-below{opacity:1;pointer-events:auto}
 .call.box.ejecting .bx-ui,.call.box.ejecting .bx-below{opacity:0;pointer-events:none;transition:opacity .25s}
-.bx-below .caption{min-height:64px;max-height:18vh}
-.bx-below .strip{padding:2px 0 0;gap:12px}
+/* fixed size below the boombox, so text never resizes or moves it: the transcript scrolls, the stations scroll sideways */
+.bx-below .caption{flex:1 1 0;min-height:0;max-height:none}
+.bx-below .cap-meta{flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.bx-below .strip{flex:none;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;max-width:100%;padding:4px 0 0;gap:12px;scrollbar-width:none}
+.bx-below .strip>.grp:first-child{margin-left:auto}
+.bx-below .strip>.grp:last-child{margin-right:auto}
 .bx-below .strip .p{width:52px}
 .bx-below .strip .p .av{width:32px;height:32px;font-size:10px}
 
@@ -277,13 +281,15 @@ button.iconbtn{font:inherit}
 .bx-icon:hover{background:#ffffff2a}
 .bx-icon svg{width:55%;height:55%}
 
-/* the transport keys: labels on the key fronts, they go down with the 3D key */
-.bx-key{border:0;background:none;padding:0 0 .75cqw;display:flex;align-items:flex-end;justify-content:center;cursor:pointer;
-  font:700 1.25cqw/1 "Segoe UI Symbol","DejaVu Sans",Arial,sans-serif;color:#2b2e33;transition:transform .15s,color .15s}
+/* the transport keys: the labels are printed low on the key fronts; the button ends at the top edge of the
+   body, so a key that goes down takes its label with it into the body */
+.bx-key{border:0;background:none;padding:0 0 .2cqw;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;cursor:pointer;
+  font:700 1.5cqw/1 "Segoe UI Symbol","DejaVu Sans",Arial,sans-serif;color:#2b2e33;transition:color .15s}
+.bx-key span{display:block;transition:transform .15s}
 .bx-key:hover{color:#000}
 .bx-key.k0{color:#d8321f}
 .bx-key.k1{color:#0a8f3c}
-.bx-key.down{transform:translateY(1.44cqw)}
+.bx-key.down span{transform:translateY(1.6cqw)}
 .bx-key:focus-visible,.bx-knob:focus-visible,.bx-icon:focus-visible,.bx-deck:focus-visible{outline:2px solid #06cf9c;outline-offset:2px}
 
 /* the tuning dial: QSO details, the needle stands at the frequency */
@@ -330,11 +336,10 @@ button.iconbtn{font:inherit}
 .bx-ui .timeline .head{top:8%;bottom:8%}
 /* phones upright: the boombox is narrow, so the dial shows only frequency and call, and labels are bigger */
 @media (orientation:portrait){
-  .call.box{justify-content:center}
-  .bx-wrap{flex:0 0 auto;container-type:normal}
+  .bx-wrap{flex:0 0 auto;container-type:normal;margin-top:max(18px,env(safe-area-inset-top))}
   .bx{width:100%}
-  .bx-below{flex:0 1 auto;min-height:0}
-  .bx-below .caption{max-height:none;flex:0 1 auto}
+  .bx-below{flex:1 1 0;height:auto;min-height:0}
+  .bx-below .caption{flex:0 1 auto}
   .bx-dial{padding-bottom:.8cqw}
   .bx-dial .l1{font-size:1.9cqw}
   .bx-dial .l1 .clock,.bx-dial .l2 span,.bx-dial .l3{display:none}
@@ -342,7 +347,7 @@ button.iconbtn{font:inherit}
   .bx-dial .l2 b{font-size:3.2cqw}
   .bx-title b{font-size:3cqw}
   .bx-title span{display:none}
-  .bx-key{font-size:2cqw;padding-bottom:.5cqw}
+  .bx-key{font-size:1.8cqw}
   .bx-knob{font-size:2.6cqw}
   .bx-knob svg{width:3.2cqw;height:3.2cqw}
   .bx-lcd{font-size:2.4cqw}
@@ -351,6 +356,6 @@ button.iconbtn{font:inherit}
 @media (orientation:landscape) and (max-height:520px){
   .call.box{flex-direction:row;align-items:stretch}
   .bx-wrap{margin:6px 0 6px max(6px,env(safe-area-inset-left))}
-  .bx-below{width:min(36%,340px);justify-content:center;padding:8px max(10px,env(safe-area-inset-right)) 8px 10px}
-  .bx-below .caption{max-height:58vh;font-size:15px;padding:8px 12px}
+  .bx-below{width:min(36%,340px);height:auto;justify-content:center;padding:8px max(10px,env(safe-area-inset-right)) 8px 10px}
+  .bx-below .caption{flex:0 1 auto;font-size:15px;padding:8px 12px}
 }

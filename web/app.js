@@ -769,7 +769,7 @@ function boxCallHTML(c, base, ci, total, segsHTML) {
         <a class="bx-icon" style="${bxAt(-0.80, 0.465, -0.70, 0.565)}" href="${base}/chat/${ci}" title="Zum Chat">${ICON.back}</a>
         <div class="bx-title" style="${bxAt(-0.62, 0.44, 0.62, 0.59)}"><b id="ctitle"></b><span id="csub"></span></div>
         <button class="bx-icon" id="skin" style="${bxAt(0.70, 0.465, 0.80, 0.565)}" title="Klassische Ansicht">${ICON.phone}</button>
-        ${keys.map(([id, sym, tip], i) => `<button class="bx-key k${i}" id="${id}" style="${bxAt(Boombox.KEYS[i] - 0.06, 0.373, Boombox.KEYS[i] + 0.06, 0.47)}" title="${tip}" aria-label="${tip}">${sym}</button>`).join("")}
+        ${keys.map(([id, sym, tip], i) => `<button class="bx-key k${i}" id="${id}" style="${bxAt(Boombox.KEYS[i] - 0.06, 0.373, Boombox.KEYS[i] + 0.06, 0.47)}" title="${tip}" aria-label="${tip}"><span>${sym}</span></button>`).join("")}
         <button class="bx-knob" id="rate" style="${bxAt(-0.815, 0.195, -0.68, 0.267)}" title="Geschwindigkeit"></button>
         <button class="bx-knob toggle" id="noise" style="${bxAt(0.68, 0.195, 0.815, 0.267)}" title="Rauschen überspringen">${ICON.noise}</button>
         <div class="bx-dial" style="${bxAt(-0.352, 0.15, 0.352, 0.287)}">
