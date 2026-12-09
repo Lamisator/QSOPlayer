@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -55,14 +56,24 @@ func WritePackage(w io.Writer, fsys fs.FS) (int, error) {
 		_, err = io.Copy(fw, src)
 		return err
 	}
-	// session.json first, so streaming readers know what they get before the audio
+	// session.json first, so streaming readers know what they get before the audio;
+	// with durations, waveforms and rig data written in (see annotatedSession)
 	st, err := fs.Stat(fsys, SessionFile)
 	if err != nil {
 		return 0, err
 	}
-	if err := add(SessionFile, fs.FileInfoToDirEntry(st)); err != nil {
-		return n, err
+	js, err := annotatedSession(fsys)
+	if err != nil {
+		return 0, fmt.Errorf("session.json: %w", err)
 	}
+	sw, err := zw.CreateHeader(&zip.FileHeader{Name: SessionFile, Method: zip.Deflate, Modified: st.ModTime()})
+	if err != nil {
+		return 0, err
+	}
+	if _, err := sw.Write(js); err != nil {
+		return 0, err
+	}
+	n++
 	err = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || p == SessionFile || !packaged(p) {
 			return err
@@ -91,8 +102,21 @@ func checkMime(fsys fs.FS) error {
 }
 
 func cmdPack(args []string) error {
+	fl := flag.NewFlagSet("pack", flag.ExitOnError)
+	compress := fl.String("compress", "", "re-encode WAV audio: opus (smallest) or m4a (AAC, plays everywhere incl. iPhone)")
+	bitrate := fl.String("bitrate", "", "audio bitrate for -compress (default 24k for opus, 32k for m4a)")
+	ffmpeg := fl.String("ffmpeg", envOr("QSOPLAYER_FFMPEG", "ffmpeg"), "ffmpeg binary for -compress (env QSOPLAYER_FFMPEG)")
+	fl.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: qsoplayer pack [-compress opus|m4a] [-bitrate 24k] SESSION [OUT.qsop]\n\n"+
+			"Writes the session as one .qsop file. Durations, waveforms and rig data are written into session.json,\n"+
+			"so they survive -compress, which re-encodes all WAV audio with ffmpeg (speech, mono).")
+		fl.PrintDefaults()
+	}
+	fl.Parse(args)
+	args = fl.Args()
 	if len(args) < 1 || len(args) > 2 {
-		return errors.New("pack: usage: qsoplayer pack SESSION [OUT.qsop]")
+		fl.Usage()
+		os.Exit(2)
 	}
 	in := filepath.Clean(args[0])
 	out := strings.TrimSuffix(strings.TrimSuffix(in, string(filepath.Separator)), PackageExt) + PackageExt
@@ -114,6 +138,21 @@ func cmdPack(args []string) error {
 			fmt.Println(p)
 		}
 		return errors.New("pack: session is invalid")
+	}
+	if *compress != "" {
+		if *bitrate == "" {
+			*bitrate = map[string]string{"opus": "24k", "m4a": "32k"}[*compress]
+		}
+		dir, err := os.MkdirTemp(filepath.Dir(out), ".compress-*")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		fmt.Printf("re-encoding audio as %s %s …\n", *compress, *bitrate)
+		if err := compressSession(fsys, dir, *compress, *bitrate, *ffmpeg, os.Stdout); err != nil {
+			return err
+		}
+		fsys = os.DirFS(dir)
 	}
 	tmp := out + ".part"
 	f, err := os.Create(tmp)

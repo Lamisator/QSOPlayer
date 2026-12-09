@@ -71,9 +71,10 @@ type Transmission struct {
 	Frequency int64   `json:"frequency,omitempty"` // QRG in Hz
 	Mode      string  `json:"mode,omitempty"`      // FM, USB, LSB, AM, CW, DV, …
 	Direction string  `json:"direction,omitempty"` // tx | rx, seen from the home station
+	// waveform: RMS levels 0..100 over the clip; written by qsoplayer pack, else computed from WAV
+	Peaks []int `json:"peaks,omitempty"`
 	// filled in by the server
 	AudioURL string `json:"audioUrl,omitempty"`
-	Peaks    []int  `json:"peaks,omitempty"`
 	startT   time.Time
 }
 
@@ -232,6 +233,16 @@ func LoadSession(fsys fs.FS, id string) (*Session, []Problem) {
 			if t.Mode == "" {
 				t.Mode = strings.ToUpper(q.Mode)
 			}
+		}
+		if len(t.Peaks) > 1000 {
+			warnf("%s: more than 1000 peaks, ignored", where)
+			t.Peaks = nil
+		}
+		for i, p := range t.Peaks {
+			t.Peaks[i] = min(max(p, 0), 100)
+		}
+		if t.Duration < 0 {
+			t.Duration = 0
 		}
 		if t.Audio != "" && !fileExists(fsys, t.Audio) {
 			warnf("%s: audio %s not found", where, t.Audio)

@@ -21,7 +21,7 @@ packages – see [FORMAT.md](FORMAT.md).
 |---|---|
 | `qsoplayer serve [-lib DIR] [-addr HOST:PORT] [-open] [-readonly]` | web player (env `QSOPLAYER_LIB`, `QSOPLAYER_ADDR`, `QSOPLAYER_READONLY=1`) |
 | `qsoplayer validate PATH…` | check session folders or packages |
-| `qsoplayer pack SESSION [OUT.qsop]` | write a session as one `.qsop` exchange file |
+| `qsoplayer pack [-compress opus\|m4a] SESSION [OUT.qsop]` | write a session as one `.qsop` exchange file; `-compress` re-encodes the WAVs with ffmpeg (1 h evening: 120 MB → 13 MB Opus / 17 MB M4A) |
 | `qsoplayer qrz [-force] [-images=false] [-names=false] SESSION-FOLDER\|FILE.qsop` | fetch picture and name of every party from QRZ.com; asks for the login if there is no login file |
 
 Sessions are reloaded when their `session.json` (or package) changes – no restart needed.
@@ -38,6 +38,9 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
 - **One file per session** – the ⬇ button downloads a session as a `.qsop` file (everything in
   it: transcripts, audio, times, pictures). *Öffnen* or drag & drop adds a `.qsop` to the library.
   `-readonly` turns opening off.
+- **Small files** – `pack` writes every clip's duration, waveform and QRG/mode/TX-RX into
+  `session.json`, so `pack -compress opus` (smallest) or `-compress m4a` (AAC, safe on iPhones)
+  keeps everything the player shows. Packages without stored waveforms are decoded in the browser.
 - **QRG and mode** – every voice message shows frequency, mode and TX/RX; the chat list has a
   band badge, a "📻 QSY" notice appears when the frequency changes, and the call view shows the
   current QRG with a red TX / green RX badge. Icom voice recorder WAVs carry this data

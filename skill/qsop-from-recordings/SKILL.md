@@ -119,6 +119,11 @@ command – never ask for the password in chat, never print it, never put it int
 heard on air are kept; QRZ adds `fullName` and fills in missing names; club calls are left out of
 group first names. Compare QRZ names with the names heard on air and report mismatches.
 
+For passing the file on (mail, messenger, 30 MB upload limits) also write a small copy:
+`$QSOPLAYER pack -compress m4a … <EVENT>-<YYYY-MM-DD>-klein.qsop` (needs ffmpeg; without one,
+`$PY -m pip install imageio-ffmpeg` gives a static binary – pass it with `-ffmpeg`). M4A plays on
+every device incl. iPhone; `-compress opus` is a bit smaller. Waveforms, durations and QRG survive.
+
 Keep the `.qsop` outside the library folder (next to it, as above), otherwise the session shows
 up twice in the player. To look at it: `$QSOPLAYER serve -lib $QSO_LIBRARY` (http://127.0.0.1:8737). If a QSOPlayer
 server is running (`pgrep -x qsoplayer`), restart it so it shows the new session.

@@ -170,6 +170,34 @@ async function getSession(id) {
   return cache[id];
 }
 
+/* ---------- waveforms for audio without stored peaks (Opus, MP3 …): decoded in the browser ---------- */
+const PEAK_BARS = 40;
+async function decodePeaks(m) {
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!Ctx || !m.src || m.peaks || m.noDecode) return false;
+  try {
+    const data = await (await fetch(m.src)).arrayBuffer();
+    const ctx = new Ctx(1, 1, 44100);
+    const ab = await new Promise((res, rej) => { const p = ctx.decodeAudioData(data, res, rej); if (p && p.then) p.then(res, rej); });
+    const ch = ab.getChannelData(0), rms = [];
+    for (let i = 0; i < PEAK_BARS; i++) {
+      const a = Math.floor(i * ch.length / PEAK_BARS), b = Math.max(a + 1, Math.floor((i + 1) * ch.length / PEAK_BARS));
+      let sum = 0;
+      for (let j = a; j < b && j < ch.length; j++) sum += ch[j] * ch[j];
+      rms.push(Math.sqrt(sum / (b - a)));
+    }
+    const max = Math.max(...rms) || 1;
+    m.peaks = rms.map(x => Math.round(x / max * 100));
+    if (!m.dur) m.dur = ab.duration;
+    return true;
+  } catch (e) {
+    m.noDecode = true; // the browser cannot decode this format – keep the placeholder bars
+    return false;
+  }
+}
+const placeholderPeaks = n => Array.from({ length: PEAK_BARS }, (_, i) => 30 + 25 * Math.sin(i * 1.7 + n));
+const barsHTML = m => (m.peaks || placeholderPeaks(m.n)).map(p => `<i style="height:${Math.max(10, p)}%"></i>`).join("");
+
 /* ---------- player (shared by both views) ---------- */
 const player = {
   audio: new Audio(),
@@ -495,7 +523,7 @@ function renderChat(sid, data, ci, focusK) {
     const first = label !== prev; prev = label;
     const col = m.heard || m.noise ? "var(--muted)" : m.party.color;
     const long = m.text.length > 420;
-    const bars = (m.peaks || Array.from({ length: 40 }, (_, i) => 30 + 25 * Math.sin(i * 1.7 + m.n))).map(p => `<i style="height:${Math.max(10, p)}%"></i>`).join("");
+    const bars = barsHTML(m);
     h += `<div class="m ${out ? "out" : "in"} ${first ? "first" : ""} ${m.heard ? "heard" : ""}" id="m${k}">
       <div class="b">
         ${first ? `<div class="from" style="color:${esc(col)}"${m.party.fullName ? ` title="${esc(m.party.fullName)}"` : ""}>${m.heard ? "📻 " : ""}${esc(label)}</div>` : ""}
@@ -503,7 +531,7 @@ function renderChat(sid, data, ci, focusK) {
           ${out ? "" : avatar(m.party, "vav")}
           <button class="pp" data-k="${k}" title="Abspielen">${ICON.play}</button>
           <div class="wv">
-            <div class="bars" data-k="${k}">${bars}</div>
+            <div class="bars${m.peaks ? "" : " est"}" data-k="${k}">${bars}</div>
             <div class="vmeta"><span class="pos">${fmt(m.dur)}</span><span title="${esc(m.file)}">${esc([m.freq ? qrg(m.freq).replace(" MHz", "") : "", m.mode, m.dir.toUpperCase()].filter(Boolean).join(" ") || m.file.replace(/\.[a-z0-9]+$/i, ""))}</span></div>
           </div>
           ${out ? avatar(m.party, "vav") : ""}
@@ -571,6 +599,20 @@ function renderChat(sid, data, ci, focusK) {
     $("#pa").firstChild.outerHTML = player.chain && player.playing() ? ICON.pause : ICON.play;
   }
   player.subs.add(paint);
+
+  // clips without a stored waveform: decode them one after another and redraw their bars
+  let alive = true;
+  (async () => {
+    for (const [k, m] of c.msgs.entries()) {
+      if (!alive) return;
+      if (m.peaks || !m.src) continue;
+      if (!(await decodePeaks(m)) || !alive) continue;
+      const bars = $(`.bars[data-k="${k}"]`, box);
+      if (bars) { bars.innerHTML = barsHTML(m); bars.classList.remove("est"); }
+      const pos = $(`#m${k} .pos`, box);
+      if (pos && player.idx !== k) pos.textContent = fmt(m.dur);
+    }
+  })();
   if (focusK !== null && $(`#m${focusK}`, box)) {
     const m = $(`#m${focusK}`, box);
     m.scrollIntoView({ block: "center" });
@@ -578,7 +620,7 @@ function renderChat(sid, data, ci, focusK) {
     setTimeout(() => player.idx !== focusK && m.classList.remove("playing"), 1800);
   }
   $(".item.active")?.scrollIntoView({ block: "nearest" });
-  view = { name: "chat", cleanup() { player.subs.delete(paint); player.stop(); } };
+  view = { name: "chat", cleanup() { alive = false; player.subs.delete(paint); player.stop(); } };
 }
 
 /* ---------- call view ---------- */

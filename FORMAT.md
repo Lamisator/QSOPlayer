@@ -117,9 +117,10 @@ One over = one audio clip and its transcript.
 | `qso`, `party` | references |
 | `start` | RFC 3339 (`2026-12-08T18:03:16+01:00`), `YYYY-MM-DD HH:MM:SS` or `HH:MM:SS` (needs `date`) |
 | `audio` | path inside the session; may be omitted (text-only transmission) |
-| `duration` | seconds; read from WAV files automatically when omitted |
+| `duration` | seconds; read from WAV files automatically when omitted (`qsoplayer pack` writes it) |
 | `text` | transcript; empty = nothing intelligible |
 | `uncertain` | `true` marks a transcript that should be checked by ear |
+| `peaks` | waveform: RMS levels 0–100 over the clip (QSOPlayer uses 40). Written by `qsoplayer pack`, so the waveform survives re-encoding the audio (Opus, MP3 …); without it QSOPlayer computes it from WAV, or decodes other formats in the browser |
 | `frequency` | QRG in **Hz** (integer), e.g. `144233000` = 144,233 MHz |
 | `mode` | `FM`, `USB`, `LSB`, `AM`, `CW`, `DV`, `C4FM`, … (stored upper case) |
 | `direction` | `tx` or `rx`, seen from the home station |

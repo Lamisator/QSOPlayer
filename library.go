@@ -273,7 +273,10 @@ func enrich(s *Session, fsys fs.FS) {
 		}
 		t.AudioURL = media(t.Audio)
 		if !strings.EqualFold(filepath.Ext(t.Audio), ".wav") {
-			continue
+			continue // other formats: waveform and duration come from session.json or the browser
+		}
+		if t.Duration > 0 && len(t.Peaks) > 0 && t.Frequency != 0 && t.Mode != "" && t.Direction != "" {
+			continue // everything is stored already (packages written by qsoplayer pack)
 		}
 		wg.Add(1)
 		sem <- struct{}{}
@@ -292,7 +295,9 @@ func enrich(s *Session, fsys fs.FS) {
 			if t.Duration == 0 {
 				t.Duration = m.Duration
 			}
-			t.Peaks = m.Peaks
+			if len(t.Peaks) == 0 {
+				t.Peaks = m.Peaks
+			}
 			// rig data from the recording fills in what session.json does not say
 			if t.Frequency == 0 {
 				t.Frequency = m.Frequency

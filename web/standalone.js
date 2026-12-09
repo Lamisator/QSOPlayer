@@ -192,7 +192,9 @@ const QSOLocal = (() => {
       if (media) {
         const b = await zip.file(root + t.audio);
         t.audioUrl = URL.createObjectURL(b); urls.push(t.audioUrl);
-        if (t.audio.toLowerCase().endsWith(".wav")) {
+        if (Array.isArray(t.peaks)) t.peaks = t.peaks.slice(0, 1000).map(x => Math.min(100, Math.max(0, +x || 0)));
+        const complete = t.peaks && t.peaks.length && t.duration && t.frequency && t.mode && t.direction;
+        if (!complete && t.audio.toLowerCase().endsWith(".wav")) {
           const w = wavInfo(await b.arrayBuffer());
           if (!t.duration && w.duration) t.duration = w.duration;
           if (w.peaks) t.peaks = w.peaks;
