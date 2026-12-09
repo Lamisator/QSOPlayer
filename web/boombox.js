@@ -11,11 +11,10 @@ const DECK = { x: 0, y: -0.144, z: 0.262, w: 0.44, h: 0.276 };      // where the
 const DOOR = { y0: -0.40, y1: 0.075, w: 0.54, z: 0.292 };             // smoked glass, hinged at the bottom
 const KEYS = { xs: [-0.314, -0.187, -0.062, 0.063, 0.189, 0.314], top: 0.426, z: 0.115, press: 0.028 };
 const SYMBOLS = ["●", "▶", "◀◀", "▶▶", "■", "⏏"];
-const PLAY = 1;
+const PLAY = 1, EJECT = 5;
 
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const lerp = (a, b, t) => a + (b - a) * t;
 
 let st = null; // the mounted stage
 
@@ -174,7 +173,7 @@ function webglOK() {
   try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; }
 }
 
-async function mount(el) {
+async function mount(el, opts = {}) {
   unmount();
   if (!webglOK()) { el.classList.add("no3d"); return; }
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -204,7 +203,7 @@ async function mount(el) {
   }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = -0.665; rig.add(shadow);
 
-  const s = st = { el, renderer, scene, camera, rig, raf: 0, keys: [], anim: null, alive: true, px: 0, py: 0, tx: 0, ty: 0, reels: 0, spin: 0 };
+  const s = st = { el, renderer, scene, camera, rig, raf: 0, keys: [], anim: null, alive: true, spin: 0 };
 
   function resize() {
     const w = el.clientWidth || 1, h = el.clientHeight || 1;
@@ -219,21 +218,10 @@ async function mount(el) {
   }
   s.ro = new ResizeObserver(resize); s.ro.observe(el); resize();
 
-  s.onmove = e => {
-    const r = el.getBoundingClientRect();
-    s.tx = ((e.clientX - r.left) / r.width - 0.5) * 2;
-    s.ty = ((e.clientY - r.top) / r.height - 0.5) * 2;
-  };
-  window.addEventListener("pointermove", s.onmove);
-
   let last = performance.now();
   function frame(now) {
     if (!s.alive) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    s.px = lerp(s.px, s.anim ? 0 : s.tx, 0.04); s.py = lerp(s.py, s.anim ? 0 : s.ty, 0.04);
-    const idle = s.anim ? 0 : Math.sin(now / 2600) * 0.06;
-    rig.rotation.y = s.px * 0.28 + idle;
-    rig.rotation.x = s.py * 0.08;
     if (s.anim) s.anim(now);
     if (s.cassette) for (const r of s.cassette.reels) r.rotation.z -= s.spin * dt * 9;
     renderer.render(scene, camera);
@@ -276,28 +264,77 @@ async function mount(el) {
   rig.add(door);
   s.door = door;
   el.classList.add("ready");
+  if (opts.eject) eject(opts.eject.title, opts.eject.sub);
 }
 
 function unmount() {
   if (!st) return;
   st.alive = false;
   cancelAnimationFrame(st.raf);
-  window.removeEventListener("pointermove", st.onmove);
   st.ro.disconnect();
   st.renderer.dispose();
   st.renderer.domElement.remove();
   st = null;
 }
 
+// the way of a cassette between the hand (f = 0: above the viewer) and the deck (f = 1): to just in
+// front of the open deck, then straight in
+const PATH = { start: new THREE.Vector3(0.05, 0.8, 1.3), mid: new THREE.Vector3(DECK.x, DECK.y + 0.02, 0.75), end: new THREE.Vector3(DECK.x, DECK.y, DECK.z) };
+function flyPath(cas, f) {
+  if (f < 0.65) cas.position.lerpVectors(PATH.start, PATH.mid, f / 0.65); else cas.position.lerpVectors(PATH.mid, PATH.end, (f - 0.65) / 0.35);
+  const r = Math.max(0, 1 - f / 0.65);
+  cas.rotation.set(r * -0.5, r * 0.6, r * 0.35);
+}
+
+function putCassette(s, title, sub) {
+  if (s.cassette) s.rig.remove(s.cassette);
+  const cas = s.cassette = makeCassette(title, sub);
+  flyPath(cas, 0);
+  s.rig.add(cas);
+  return cas;
+}
+
+/* back on the start page after a QSO: the tape still runs, ⏏ goes down, the door opens and the
+   cassette comes out again */
+function eject(title, sub) {
+  const s = st;
+  if (!s || !s.door) return Promise.resolve();
+  const cas = putCassette(s, title, sub);
+  flyPath(cas, 1);
+  if (reduced()) { s.rig.remove(cas); s.cassette = null; return Promise.resolve(); }
+  const key = s.keys[EJECT];
+  const k = api.slow || 1, T = { run: 700 * k, press: 150 * k, open: 350 * k, out: 750 * k, close: 300 * k };
+  const tPress = T.run, tOpen = tPress + T.press, tOut = tOpen + T.open * 0.6, tClose = tOut + T.out, tEnd = tClose + T.close;
+  const t0 = performance.now();
+  let stage = 0;
+  s.spin = 1;
+  sfx.motor(T.run / 1000);
+  return new Promise(done => {
+    const at = (a, b, now) => Math.min(1, Math.max(0, (now - t0 - a) / b));
+    s.anim = now => {
+      const p = at(tPress, T.press, now), up = at(tClose, T.close, now);
+      if (key) key.position.y = (key.userData.y0 || 0) - KEYS.press * (ease(p) - ease(up));
+      s.spin = 1 - p;
+      s.door.rotation.x = 0.55 * ease(at(tOpen, T.open, now)) * (1 - ease(up));
+      const f = ease(at(tOut, T.out, now));
+      flyPath(cas, 1 - f);
+      if (stage === 0 && now - t0 >= tPress) { stage = 1; sfx.click(0.6, 1100, 0.07, 90); }
+      if (stage === 1 && now - t0 >= tOpen) { stage = 2; sfx.click(0.3, 2500, 0.04, 200); }
+      if (stage === 2 && now - t0 >= tClose + T.close) { stage = 3; sfx.click(0.45, 1500, 0.06, 110); }
+      if (stage === 3 && now - t0 >= tEnd) {
+        stage = 4; s.anim = null; s.spin = 0;
+        s.rig.remove(cas); s.cassette = null;
+        done();
+      }
+    };
+  });
+}
+
 /* the cassette for this QSO goes in, PLAY goes down, the tape runs; resolves when it is time to open the QSO */
 function insertAndPlay(title, sub) {
   const s = st;
   if (!s || !s.door || reduced()) return Promise.resolve();
-  if (s.cassette) s.rig.remove(s.cassette);
-  const cas = s.cassette = makeCassette(title, sub);
-  s.rig.add(cas);
-  // from above the viewer to just in front of the open deck, then straight in
-  const start = new THREE.Vector3(0.05, 0.8, 1.3), mid = new THREE.Vector3(DECK.x, DECK.y + 0.02, 0.75), end = new THREE.Vector3(DECK.x, DECK.y, DECK.z);
+  const cas = putCassette(s, title, sub);
   const play = s.keys[PLAY];
   const k = api.slow || 1, T = { open: 350 * k, fly: 750 * k, close: 300 * k, press: 150 * k, run: 1300 * k };
   const t0 = performance.now();
@@ -309,9 +346,7 @@ function insertAndPlay(title, sub) {
       const open = ease(at(tOpen, T.open, now)) * (1 - ease(at(tClose, T.close, now)));
       s.door.rotation.x = open * 0.55;
       const f = ease(at(tFly, T.fly, now));
-      if (f < 0.65) cas.position.lerpVectors(start, mid, f / 0.65); else cas.position.lerpVectors(mid, end, (f - 0.65) / 0.35);
-      const r = Math.max(0, 1 - f / 0.65);
-      cas.rotation.set(r * -0.5, r * 0.6, r * 0.35);
+      flyPath(cas, f);
       if (play) play.position.y = (play.userData.y0 || 0) - KEYS.press * ease(at(tPress, T.press, now));
       s.spin = ease(at(tRun, 300, now));
       if (stage === 0 && now - t0 >= tOpen) { stage = 1; sfx.click(0.25, 2500, 0.04, 200); }
@@ -322,5 +357,7 @@ function insertAndPlay(title, sub) {
   });
 }
 
-const api = window.Boombox = { mount, unmount, insertAndPlay, slow: 1 };
+// slow: animation time factor; state(): what is in the deck (both for tests)
+const api = window.Boombox = { mount, unmount, insertAndPlay, eject, slow: 1,
+  state: () => st && { cassette: !!st.cassette, door: +(st.door ? st.door.rotation.x : 0).toFixed(2), spin: +st.spin.toFixed(2) } };
 document.dispatchEvent(new Event("boombox"));

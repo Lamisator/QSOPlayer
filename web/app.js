@@ -20,13 +20,13 @@ const ICON = {
   chat: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.6-1.8c1.2.4 2.5.6 3.9.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Z"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>',
   moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg>',
-  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg>',
   ticks: '<svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><path d="M11.07.65 10.4.12a.38.38 0 0 0-.53.07L4.75 6.93 2.18 4.5a.38.38 0 0 0-.53.01l-.48.5a.38.38 0 0 0 .01.53L4.48 8.7a.38.38 0 0 0 .56-.03l6.1-7.5a.38.38 0 0 0-.07-.52Z"/><path d="m15.07.65-.67-.53a.38.38 0 0 0-.53.07L8.75 6.93l-.9-.85-.77.95 1.43 1.67a.38.38 0 0 0 .56-.03l6.1-7.5a.38.38 0 0 0-.07-.52Z"/></svg>',
   open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 10v6m-3-3 3-3 3 3" stroke-linecap="round"/></svg>',
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14"/></svg>',
   image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-7 8"/></svg>',
   qrz: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6m-3-3h6"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  eject: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5 4.8 13a1 1 0 0 0 .76 1.65h12.88A1 1 0 0 0 19.2 13Z"/><rect x="4.5" y="16.5" width="15" height="3" rx="1"/></svg>',
   noise: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2l2-5 3 11 3-14 3 12 2-4h3"/></svg>',
 };
 
@@ -281,7 +281,8 @@ async function route() {
     if (parts[0] === "s" && parts[1]) {
       if (!cache[parts[1]]) root.innerHTML = `<div class="app"><div class="empty"><div><b>${esc(parts[1])}</b><br><span id="loading">Lade …</span></div></div></div>`;
       const data = await getSession(parts[1]);
-      const mode = parts[2] || "chat";
+      const mode = parts[2] || "call";
+      tape = { title: data.s.title, sub: tapeLabel(data.s.date, data.s.qsos.length, data.s.transmissions.reduce((a, t) => a + (t.duration || 0), 0)) };
       const ci = Math.min(Math.max(+parts[3] || 0, 0), data.chats.length - 1);
       if (mode === "call") renderCall(parts[1], data, ci, parts[4] !== undefined ? +parts[4] : null);
       else renderChat(parts[1], data, ci, parts[4] !== undefined ? +parts[4] : null);
@@ -295,7 +296,14 @@ async function route() {
 
 /* ---------- library ---------- */
 /* the 3D boombox above the cassettes (boombox.js is a module and may arrive after this script) */
-function mountStage() { const el = $("#stage"); if (el && window.Boombox) Boombox.mount(el); }
+let tape = null; // the cassette in the deck: the QSO that is open, ejected when going back to the start page
+const tapeLabel = (date, qsos, dur) => [date, qsos ? qsos + " QSOs" : "", dur ? fmt(dur) : ""].filter(Boolean).join(" · ");
+function mountStage() {
+  const el = $("#boombox");
+  if (!el || !window.Boombox) return;
+  Boombox.mount(el, { eject: tape });
+  tape = null;
+}
 document.addEventListener("boombox", mountStage);
 
 /* [{frequency, mode}, …] -> "2 m · 70 cm · USB" */
@@ -320,7 +328,7 @@ async function renderLibrary() {
       <div class="t"><b>QSOPlayer</b><span>${list.length} Mitschnitt${list.length === 1 ? "" : "e"}${local ? " · im Browser" : info.version ? " · v" + esc(info.version) : ""}</span></div>
       ${info.readOnly ? "" : `<label class="pill" title="${ext}-Datei öffnen">${ICON.open}<span>Öffnen</span><input type="file" id="file" accept="${ext}" hidden></label>`}
       <button class="iconbtn" id="theme" title="Hell/Dunkel">${ICON.moon}</button></div>
-    <div class="libwrap"><div class="stage" id="stage" aria-hidden="true"><div class="stage-hint">Wähle eine Kassette – sie wird eingelegt und abgespielt.</div></div><div class="lib">
+    <div class="libwrap"><div class="stage" id="boombox" aria-hidden="true"><div class="stage-hint">Wähle eine Kassette – sie wird eingelegt und abgespielt.</div></div><div class="lib">
       <h2>Kassetten</h2><p class="sub">${intro}</p>
       <div class="notice" id="notice" hidden></div>
       ${list.length ? list.map(s => `
@@ -347,7 +355,7 @@ async function renderLibrary() {
     if (busy) return;
     busy = true;
     const s = list.find(x => x.id === id) || (await s0.list().catch(() => [])).find(x => x.id === id) || { title: id };
-    try { if (window.Boombox) await Boombox.insertAndPlay(s.title, [s.date, s.qsos ? s.qsos + " QSOs" : "", fmt(s.duration)].filter(Boolean).join(" · ")); }
+    try { if (window.Boombox) await Boombox.insertAndPlay(s.title, tapeLabel(s.date, s.qsos, s.duration)); }
     finally { busy = false; go(href); }
   };
   $("#libchat").addEventListener("click", e => {
@@ -375,7 +383,7 @@ async function renderLibrary() {
     }
     delete cache[res.id];
     $("#notice").hidden = true;
-    playTape(res.id, `#/s/${encodeURIComponent(res.id)}/chat/0`);
+    playTape(res.id, `#/s/${encodeURIComponent(res.id)}/call/0`);
   }
   $("#file").onchange = e => { const f = e.target.files[0]; if (f) upload(f); e.target.value = ""; };
   const pane = $("#libchat"), drop = $("#drop");
@@ -519,7 +527,7 @@ function renderChat(sid, data, ci, focusK) {
     root.innerHTML = `<div class="app chatapp" id="app">
       <aside class="side">
         <div class="side-head">
-          <a class="iconbtn" href="#/" title="Alle Mitschnitte">${ICON.home}</a>
+          <a class="iconbtn" href="#/" title="Kassette auswerfen – zurück zur Übersicht">${ICON.eject}</a>
           <h1 title="${esc(data.s.title)}">${esc(data.s.title)}</h1>
           <button class="iconbtn" id="theme" title="Hell/Dunkel">${ICON.moon}</button>
         </div>
@@ -726,7 +734,7 @@ function renderCall(sid, data, ci, startK) {
       <a class="iconbtn" href="${base}/chat/${ci}" title="Zum Chat">${ICON.back}</a>
       <div class="t"><b id="ctitle"></b><span id="csub"></span></div>
       <button class="iconbtn" id="theme" title="Hell/Dunkel" hidden>${ICON.moon}</button>
-      <a class="iconbtn" href="#/" title="Alle Mitschnitte">${ICON.home}</a>
+      <a class="pill eject" href="#/" title="Kassette auswerfen – zurück zur Übersicht">${ICON.eject}<span>Auswerfen</span></a>
     </div>
     <div class="enc" id="rigline">📻 <span id="rig"></span><span class="dir" id="dir"></span></div>
     <div class="stage" id="stage">

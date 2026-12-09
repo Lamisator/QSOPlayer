@@ -250,3 +250,6 @@ button.iconbtn{font:inherit}
 .stage.no3d{display:none}
 .stage-hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#ffffffa8;font-size:12.5px;z-index:1;pointer-events:none;letter-spacing:.2px}
 @media (max-width:760px){.stage{height:clamp(200px,38vh,340px)}}
+.call-top .pill.eject{background:#ffffff1f;color:#fff;backdrop-filter:blur(6px)}
+.call-top .pill.eject:hover{background:#ffffff33}
+@media (max-width:420px){.call-top .pill.eject span{display:none}}
