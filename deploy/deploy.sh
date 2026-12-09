@@ -11,5 +11,5 @@ ssh -o BatchMode=yes "$HOST" "mkdir -p $DIR/site.new && rm -rf $DIR/site.new/*"
 tar -C web -cf - $FILES | ssh -o BatchMode=yes "$HOST" "tar -C $DIR/site.new -xf -"
 tar -C deploy -cf - docker-compose.yml nginx.conf | ssh -o BatchMode=yes "$HOST" "tar -C $DIR -xf -"
 # swap the files inside ./site (the directory itself is bind-mounted, so it must stay)
-ssh -o BatchMode=yes "$HOST" "set -e; cd $DIR; mkdir -p site; find site -mindepth 1 -delete; cp -a site.new/. site/; rm -rf site.new; docker compose up -d --remove-orphans; docker compose ps --format '{{.Name}} {{.Status}}'"
+ssh -o BatchMode=yes "$HOST" "set -e; cd $DIR; mkdir -p site; find site -mindepth 1 -delete; cp -a site.new/. site/; rm -rf site.new; docker compose up -d --remove-orphans; docker compose exec -T web nginx -t -q && docker compose exec -T web nginx -s reload; docker compose ps --format '{{.Name}} {{.Status}}'"
 echo "deployed – https://qsoplayer.dm2lap.com/"
