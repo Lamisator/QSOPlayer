@@ -39,11 +39,11 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
   cassettes. The model `web/boombox.glb` was made with Meshy and prepared by
   `tools/boombox-split.py` (keys as separate nodes, smaller textures). Without WebGL or with
   *reduce motion* there is no popup.
-- **Boombox view of the call** – the boombox button in the call view (remembered per browser)
-  turns the call into the boombox: after the cassette has gone in, the boombox stands upright
+- **Boombox view of the call** – the player always opens as the boombox (the phone button switches
+  to the classic call look until the page is reloaded): after the cassette has gone in, the boombox stands upright
   (straight from the front, filling the window) and is the player – the deck window shows the
   station that speaks, the tuning dial QRG, mode, TX/RX, call, name and state with the needle at the
-  frequency, the six keys work (● chat, ▶ play/pause, ◀◀/▶▶ overs, ■ stop, ⏏ eject: STOP, the
+  frequency, the six keys work (their symbols are SVGs, not emoji, so they look the same everywhere; ● chat, ▶ play/pause, ◀◀/▶▶ overs, ■ stop, ⏏ eject: STOP, the
   cassette comes out, back to the overview), speed and noise skip sit on the tweeters, the tape
   counter under the deck, the QSO timeline on the bottom strip, the speaker cones move with the
   sound; transcript and stations below (beside it on a phone held sideways). Needs WebGL, else

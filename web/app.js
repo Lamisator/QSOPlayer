@@ -28,6 +28,13 @@ const ICON = {
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   eject: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5 4.8 13a1 1 0 0 0 .76 1.65h12.88A1 1 0 0 0 19.2 13Z"/><rect x="4.5" y="16.5" width="15" height="3" rx="1"/></svg>',
   boombox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 8V5h10v3"/><rect x="2.5" y="8" width="19" height="12" rx="2"/><circle cx="7.5" cy="14.5" r="2.6"/><circle cx="16.5" cy="14.5" r="2.6"/><path d="M10.5 11h3"/></svg>',
+  // the symbols printed on the boombox keys: drawn here, so they look the same on every device (no emoji fonts)
+  kRec: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6.5"/></svg>',
+  kPlay: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15L19.5 12Z"/></svg>',
+  kRew: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.5 5.5v13L2 12Zm10.5 0v13L12.5 12Z"/></svg>',
+  kFwd: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 5.5v13L22 12ZM2 5.5v13L11.5 12Z"/></svg>',
+  kStop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12"/></svg>',
+  kEject: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4 20 13.5H4Zm-8 12h16V20H4Z"/></svg>',
   noise: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2l2-5 3 11 3-14 3 12 2-4h3"/></svg>',
 };
 
@@ -287,7 +294,7 @@ async function route() {
       tape = { sid: parts[1], title: data.s.title, sub: tapeLabel(data.s.date, data.s.qsos.length, data.s.transmissions.reduce((a, t) => a + (t.duration || 0), 0)) };
       const ci = Math.min(Math.max(+parts[3] || 0, 0), data.chats.length - 1);
       if (mode === "call") {
-        let box = store.get("callSkin", "classic") === "box";
+        let box = !classicCall;
         if (box) box = (await boomboxReady()) && Boombox.ok();
         renderCall(parts[1], data, ci, parts[4] !== undefined ? +parts[4] : null, { box, fresh });
       }
@@ -303,6 +310,8 @@ async function route() {
 /* ---------- library ---------- */
 /* the 3D boombox pops up while a cassette goes in or comes out (boombox.js is a module and may
    arrive after this script) */
+// the call always opens as the boombox; the classic look only when chosen with the skin button, until the page is reloaded
+let classicCall = false;
 let tape = null; // the cassette in the deck: the QSO that is open, ejected when going back to the start page
 const tapeLabel = (date, qsos, dur) => [date, qsos ? qsos + " QSOs" : "", dur ? fmt(dur) : ""].filter(Boolean).join(" · ");
 const boomboxReady = () => window.Boombox ? Promise.resolve(true) : new Promise(r => {
@@ -390,7 +399,7 @@ async function renderLibrary() {
   // a QSO is opened: the boombox pops up, its cassette goes in, PLAY is pressed, then the QSO opens
   const playTape = async (id, href) => {
     if (busy) return;
-    if (/\/call\//.test(href) && store.get("callSkin", "classic") === "box") { go(href); return; }
+    if (/\/call\//.test(href) && !classicCall) { go(href); return; }
     busy = true;
     const s = list.find(x => x.id === id) || (await s0.list().catch(() => [])).find(x => x.id === id) || { title: id };
     try { await boomboxPopup(() => Boombox.insertAndPlay(s.title, tapeLabel(s.date, s.qsos, s.duration))); }
@@ -667,7 +676,7 @@ function renderChat(sid, data, ci, focusK) {
         </div>
         <div class="txt ${m.text ? "" : "unclear"} ${long ? "clamp" : ""}">${m.text ? esc(m.text) : "(kein verständlicher Text)"}${m.uncertain ? '<span class="unsure" title="Transkript unsicher">(?)</span>' : ""}</div>
         ${long ? `<button class="more">Mehr anzeigen</button>` : ""}
-        <div class="ft"><a class="callbtn" href="${base}/call/${ci}/${k}" title="Ab hier im Player">▶&#xFE0E;</a>${esc(m.t)}${out ? " " + ICON.ticks : ""}</div><div class="clear"></div>
+        <div class="ft"><a class="callbtn" href="${base}/call/${ci}/${k}" title="Ab hier im Player">${ICON.play}</a>${esc(m.t)}${out ? " " + ICON.ticks : ""}</div><div class="clear"></div>
       </div></div>`;
   });
   box.innerHTML = h;
@@ -759,8 +768,8 @@ function bxAt(x0, y0, x1, y1) {
   return `left:${pc((x0 - F.x0) / w)};top:${pc((F.y1 - y1) / h)};width:${pc((x1 - x0) / w)};height:${pc((y1 - y0) / h)}`;
 }
 function boxCallHTML(c, base, ci, total, segsHTML) {
-  const keys = [["tochat", "●", "Chat-Ansicht"], ["play", "▶", "Abspielen/Pause (Leertaste)"], ["prev", "◀◀", "Vorheriger Durchgang (←)"],
-    ["next", "▶▶", "Nächster Durchgang (→)"], ["stop", "■", "Stopp"], ["hang", "⏏", "Kassette auswerfen – zurück zur Übersicht (Esc)"]];
+  const keys = [["tochat", ICON.kRec, "Chat-Ansicht"], ["play", ICON.kPlay, "Abspielen/Pause (Leertaste)"], ["prev", ICON.kRew, "Vorheriger Durchgang (←)"],
+    ["next", ICON.kFwd, "Nächster Durchgang (→)"], ["stop", ICON.kStop, "Stopp"], ["hang", ICON.kEject, "Kassette auswerfen – zurück zur Übersicht (Esc)"]];
   return `<div class="call box" id="call">
     <div class="bg" id="bg"></div>
     <div class="bx-wrap"><div class="bx" id="stage">
@@ -791,7 +800,7 @@ function boxCallHTML(c, base, ci, total, segsHTML) {
   </div>`;
 }
 
-/* opt.box: the boombox look (store callSkin); opt.fresh: the cassette still has to go into the deck */
+/* opt.box: the boombox look (always, unless classicCall); opt.fresh: the cassette still has to go into the deck */
 function renderCall(sid, data, ci, startK, opt = {}) {
   const box = !!opt.box;
   const c = data.chats[ci];
@@ -852,7 +861,7 @@ function renderCall(sid, data, ci, startK, opt = {}) {
   el("next").onclick = () => step(1);
   el("hang").onclick = () => { player.stop(); go(`${base}/chat/${ci}${cur >= 0 ? "/" + cur : ""}`); };
   el("tochat").onclick = e => { e.preventDefault(); player.stop(); go(`${base}/chat/${ci}${cur >= 0 ? "/" + cur : ""}`); };
-  el("skin").onclick = () => { store.set("callSkin", box ? "classic" : "box"); route(); };
+  el("skin").onclick = () => { classicCall = box; route(); };
   let ready = !box, ejecting = false;
   if (box) {
     // the keys of the boombox: they go down (the 3D key and its label), PLAY stays down while the tape runs
@@ -977,7 +986,7 @@ function renderCall(sid, data, ci, startK, opt = {}) {
   function paint(type) {
     if (type === "time") { paintTime(); return; }
     if (type === "end") { el("state").textContent = "Mitschnitt zu Ende"; el("state").className = "state paused"; }
-    if (type === "blocked") { el("state").textContent = "Bereit – ▶ drücken"; el("state").className = "state paused"; }
+    if (type === "blocked") { el("state").textContent = "Bereit – Play drücken"; el("state").className = "state paused"; }
     if (player.idx >= 0 && player.idx !== cur) show(player.idx);
     const on = player.playing();
     if (box) { Boombox.setPlaying(on); el("play").classList.toggle("down", on); }
@@ -985,7 +994,7 @@ function renderCall(sid, data, ci, startK, opt = {}) {
     el("stage").classList.toggle("speaking", on);
     if (type === "change") {
       el("state").className = "state" + (on ? "" : " paused");
-      el("state").textContent = on ? (c.msgs[cur]?.noise ? "Rauschen …" : "spricht …") : player.idx >= 0 ? "pausiert" : (cur >= 0 ? "Bereit – ▶ drücken" : "");
+      el("state").textContent = on ? (c.msgs[cur]?.noise ? "Rauschen …" : "spricht …") : player.idx >= 0 ? "pausiert" : (cur >= 0 ? "Bereit – Play drücken" : "");
     }
   }
   player.subs.add(paint);

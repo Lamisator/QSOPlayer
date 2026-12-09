@@ -101,7 +101,8 @@ button{font:inherit;color:inherit}
 .ft{display:flex;justify-content:flex-end;gap:3px;align-items:center;font-size:11px;color:var(--muted);margin-top:-2px;float:right;margin-left:10px;position:relative;top:6px}
 .ft svg{color:var(--tick)}
 .ft .callbtn{border:0;background:none;color:var(--muted);cursor:pointer;padding:0 2px;display:none}
-.b:hover .ft .callbtn{display:inline}
+.b:hover .ft .callbtn{display:inline-block}
+.ft .callbtn svg{width:11px;height:11px;vertical-align:-1px}
 .clear{clear:both}
 .m.playing .b{outline:2px solid var(--accent);outline-offset:1px}
 .empty{flex:1;display:grid;place-items:center;color:var(--muted);text-align:center;padding:24px}
@@ -285,7 +286,9 @@ button.iconbtn{font:inherit}
    body, so a key that goes down takes its label with it into the body */
 .bx-key{border:0;background:none;padding:0 0 .2cqw;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;cursor:pointer;
   font:700 1.5cqw/1 "Segoe UI Symbol","DejaVu Sans",Arial,sans-serif;color:#2b2e33;transition:color .15s}
-.bx-key span{display:block;transition:transform .15s}
+.bx-key span{display:block;line-height:0;transition:transform .15s}
+.bx-key svg{width:1.45cqw;height:1.45cqw;display:block}
+.bx-key.k2 svg,.bx-key.k3 svg{width:1.8cqw}
 .bx-key:hover{color:#000}
 .bx-key.k0{color:#d8321f}
 .bx-key.k1{color:#0a8f3c}
@@ -347,7 +350,8 @@ button.iconbtn{font:inherit}
   .bx-dial .l2 b{font-size:3.2cqw}
   .bx-title b{font-size:3cqw}
   .bx-title span{display:none}
-  .bx-key{font-size:1.8cqw}
+  .bx-key svg{width:1.75cqw;height:1.75cqw}
+  .bx-key.k2 svg,.bx-key.k3 svg{width:2.15cqw}
   .bx-knob{font-size:2.6cqw}
   .bx-knob svg{width:3.2cqw;height:3.2cqw}
   .bx-lcd{font-size:2.4cqw}
