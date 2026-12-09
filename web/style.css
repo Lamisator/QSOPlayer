@@ -147,6 +147,15 @@ label.pill{cursor:pointer}
 .dlg .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .dlg .btns .pill:disabled{opacity:.6;cursor:default}
 button.iconbtn{font:inherit}
+.st-list{display:flex;flex-direction:column;gap:2px;max-height:min(55vh,520px);overflow-y:auto;margin:0 -6px}
+.st-row{display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px}
+.st-row:hover{background:var(--panel2)}
+.st-row.busy{opacity:.5;pointer-events:none}
+.st-row .av{width:44px;height:44px;font-size:11px}
+.st-meta{flex:1;min-width:0}
+.st-meta b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-meta span{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-row label.pill{cursor:pointer}
 
 /* ---------- call view ---------- */
 .call{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;color:#e9edef;

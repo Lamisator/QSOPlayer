@@ -45,6 +45,10 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
   band badge, a "📻 QSY" notice appears when the frequency changes, and the call view shows the
   current QRG with a red TX / green RX badge. Icom voice recorder WAVs carry this data
   themselves, so it shows up even if `session.json` does not list it.
+- **Change pictures** – *Stationen* (on the overview and in the chat header) lists every station:
+  choose a picture from the device (cropped square, scaled to 640 px and re-encoded on the device –
+  no camera metadata ends up in the package) or remove one. Works in the browser version and the
+  local app; save the `.qsop` afterwards to pass it on.
 - Party pictures and names: drop `images/<party id>.jpg` (or png/webp/svg) into a session folder, or let
   `qsoplayer qrz` fetch pictures and names from QRZ.com (names heard on air are kept, QRZ adds
   `fullName`; club calls are left out of group first names). That needs a QRZ **XML subscription**; the login is

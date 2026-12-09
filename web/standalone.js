@@ -284,6 +284,37 @@ const QSOLocal = (() => {
     return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error("JPEG"))), "image/jpeg", 0.85));
   }
 
+  /* ---------- writing a changed package ---------- */
+  const CREDITS = "images/SOURCES.txt";
+  async function readCredits(zip, root) {
+    const m = new Map(), f = await zip.file(root + CREDITS);
+    if (f) for (const line of (await f.text()).split("\n")) { const i = line.indexOf(" – "); if (i > 0 && !line.startsWith("#")) m.set(line.slice(0, i), line); }
+    return m;
+  }
+  /* writes the package anew: mimetype, the given session.json, every old file except `remove`,
+     then `add` (Map path -> Blob) and the credits; stores it and returns the new record */
+  async function repack(rec, zip, root, session, add, remove, credits) {
+    const files = [{ name: "mimetype", blob: new Blob([MIME]) },
+      { name: SESSION, blob: new Blob([JSON.stringify(session, null, 1) + "\n"], { type: "application/json" }) }];
+    const skip = new Set(["mimetype", SESSION, CREDITS, ...remove, ...add.keys()]);
+    for (const [name, e] of zip.entries) {
+      if (!name.startsWith(root) || name.endsWith("/")) continue;
+      const rel = name.slice(root.length);
+      if (skip.has(rel)) continue;
+      files.push(e.method === 0 ? { name: rel, blob: await zip.raw(e), crc: e.crc } : { name: rel, blob: await zip.file(name) });
+    }
+    for (const [f, b] of add) files.push({ name: f, blob: b });
+    if (credits.size) files.push({ name: CREDITS, blob: new Blob([
+      "# Sources of the party pictures and names. Pictures belong to their owners; fetched via the QRZ.com XML API or chosen in QSOPlayer.\n" +
+      [...credits.keys()].sort().map(k => credits.get(k) + "\n").join("")]) });
+    const blob = await writeZip(files);
+    const { session: checked } = await load(blob, rec.id, false);
+    forget(rec.id);
+    const next = { ...rec, blob, summary: summary(checked, rec.id, blob.size) };
+    await store.put(next);
+    return next;
+  }
+
   /* ---------- the API the player uses ---------- */
   return {
     standalone: true,
@@ -344,9 +375,7 @@ const QSOLocal = (() => {
       }
       const stats = { names: 0, pictures: 0, "no name": 0, "no picture": 0, "pictures blocked": 0, unchanged: 0 };
       const images = new Map(); // file name -> blob
-      const credits = new Map();
-      const oldCredits = await zip.file(root + "images/SOURCES.txt");
-      if (oldCredits) for (const line of (await oldCredits.text()).split("\n")) { const i = line.indexOf(" – "); if (i > 0 && !line.startsWith("#")) credits.set(line.slice(0, i), line); }
+      const credits = await readCredits(zip, root);
       const today = new Date().toISOString().slice(0, 10);
       const hasImage = p => p.image || ["jpg", "jpeg", "png", "webp", "svg"].some(e => zip.entries.has(root + `images/${imageName(p.id)}.${e}`));
       for (const p of s.parties || []) {
@@ -386,25 +415,30 @@ const QSOLocal = (() => {
         say(`${p.id}: ${line.join("; ") || "nichts Neues"}`);
       }
       if (stats.names) credits.set("names", `names – first and last names of the parties from https://www.qrz.com (${today})`);
-      // write the package anew: mimetype, session.json, then everything else (replaced images win)
-      const files = [{ name: "mimetype", blob: new Blob([MIME]) },
-        { name: SESSION, blob: new Blob([JSON.stringify(s, null, 1) + "\n"], { type: "application/json" }) }];
-      const skip = new Set(["mimetype", SESSION, "images/SOURCES.txt", ...[...images.keys()].map(f => "images/" + f)]);
-      for (const [name, e] of zip.entries) {
-        if (!name.startsWith(root) || name.endsWith("/")) continue;
-        const rel = name.slice(root.length);
-        if (skip.has(rel)) continue;
-        files.push(e.method === 0 ? { name: rel, blob: await zip.raw(e), crc: e.crc } : { name: rel, blob: await zip.file(name) });
-      }
-      for (const [f, b] of images) files.push({ name: "images/" + f, blob: b });
-      if (credits.size) files.push({ name: "images/SOURCES.txt", blob: new Blob([
-        "# Sources of the party pictures and names. Pictures belong to their owners; fetched via the QRZ.com XML API.\n" +
-        [...credits.keys()].sort().map(k => credits.get(k) + "\n").join("")]) });
-      const blob = await writeZip(files);
-      const { session } = await load(blob, id, false);
-      forget(id);
-      await store.put({ ...rec, blob, summary: summary(session, id, blob.size) });
+      const add = new Map([...images].map(([f, b]) => ["images/" + f, b]));
+      await repack(rec, zip, root, s, add, new Set(), credits);
       return { log, stats };
+    },
+    /* gives station pid a new picture (a JPEG blob, already scaled by the player) or removes it (blob = null) */
+    async setImage(id, pid, blob) {
+      const rec = await store.get(id);
+      if (!rec) throw new Error("nicht in diesem Browser gespeichert");
+      const { zip, root } = await load(rec.blob, id, false);
+      const s = JSON.parse(await (await zip.file(root + SESSION)).text());
+      const p = (s.parties || []).find(x => x.id === pid);
+      if (!p) throw new Error("unbekannte Station " + pid);
+      const base = imageName(pid), remove = new Set();
+      for (const b of [base, base.toLowerCase()]) for (const e of ["jpg", "jpeg", "png", "webp", "svg"]) remove.add(`images/${b}.${e}`);
+      if (p.image && p.image.startsWith("images/")) remove.add(p.image);
+      delete p.image;
+      const credits = await readCredits(zip, root);
+      for (const r of remove) credits.delete(r.slice(7));
+      const add = new Map();
+      if (blob) {
+        add.set(`images/${base}.jpg`, blob);
+        credits.set(base + ".jpg", `${base}.jpg – picture of ${pid} chosen in QSOPlayer (${new Date().toISOString().slice(0, 10)})`);
+      }
+      await repack(rec, zip, root, s, add, remove, credits);
     },
     _test: { readZip, writeZip, wavInfo, crc32, sessionId, niceCase, partyCalls },
   };

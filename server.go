@@ -33,6 +33,8 @@ func newHandler(lib *Library, readOnly bool) http.Handler {
 	mux.HandleFunc("GET /api/sessions/{id}/package", s.download)
 	mux.HandleFunc("POST /api/sessions", s.upload)
 	mux.HandleFunc("POST /api/sessions/{id}/qrz", s.enrich)
+	mux.HandleFunc("PUT /api/sessions/{id}/parties/{party}/image", s.partyImage)
+	mux.HandleFunc("DELETE /api/sessions/{id}/parties/{party}/image", s.partyImage)
 	mux.HandleFunc("GET /media/{id}/{path...}", s.media)
 	mux.Handle("GET /", http.FileServerFS(static))
 	return securityHeaders(logRequests(mux))
@@ -153,6 +155,37 @@ func (s *server) enrich(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
 	}
 	writeJSON(w, res)
+}
+
+// partyImage sets (PUT, body = picture) or removes (DELETE) the picture of a station.
+func (s *server) partyImage(w http.ResponseWriter, r *http.Request) {
+	if s.readOnly {
+		http.Error(w, "this player is read-only", http.StatusForbidden)
+		return
+	}
+	if r.Header.Get("X-QSOPlayer") != "1" || !sameOrigin(r) {
+		http.Error(w, "cross-site request refused", http.StatusForbidden)
+		return
+	}
+	p, err := s.lib.Path(r.PathValue("id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	var data []byte
+	if r.Method == http.MethodPut {
+		if data, err = io.ReadAll(io.LimitReader(r.Body, maxImageUpload+1)); err != nil || len(data) == 0 || len(data) > maxImageUpload {
+			http.Error(w, "picture missing or larger than 15 MB", http.StatusBadRequest)
+			return
+		}
+	}
+	if err := modifySession(p, func(dir string) error { return setPartyImage(dir, r.PathValue("party"), data) }); err != nil {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		writeJSON(w, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
 }
 
 func sameOrigin(r *http.Request) bool {

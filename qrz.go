@@ -311,40 +311,12 @@ type qrzOptions struct {
 
 // enrichPath enriches a session folder in place, or a .qsop package by unpacking, enriching and repacking it.
 func enrichPath(path, user, pass string, opt qrzOptions, out io.Writer) (map[string]int, error) {
-	st, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
-	if st.IsDir() {
-		return enrichDir(path, user, pass, opt, out)
-	}
-	tmp, err := os.MkdirTemp(filepath.Dir(path), ".qrz-*")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(tmp)
-	if err := unpack(path, tmp); err != nil {
-		return nil, err
-	}
-	stats, err := enrichDir(tmp, user, pass, opt, out)
-	if err != nil {
-		return stats, err
-	}
-	part := path + ".part"
-	f, err := os.Create(part)
-	if err != nil {
-		return stats, err
-	}
-	_, err = WritePackage(f, os.DirFS(tmp))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(part, path)
-	}
-	if err != nil {
-		os.Remove(part)
-	}
+	var stats map[string]int
+	err := modifySession(path, func(dir string) error {
+		var err error
+		stats, err = enrichDir(dir, user, pass, opt, out)
+		return err
+	})
 	return stats, err
 }
 
@@ -510,6 +482,9 @@ func readCredits(p string) map[string]string {
 
 func writeCredits(p string, m map[string]string) error {
 	if len(m) == 0 {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		return nil
 	}
 	keys := make([]string, 0, len(m))

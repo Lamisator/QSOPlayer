@@ -24,6 +24,7 @@ const ICON = {
   ticks: '<svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><path d="M11.07.65 10.4.12a.38.38 0 0 0-.53.07L4.75 6.93 2.18 4.5a.38.38 0 0 0-.53.01l-.48.5a.38.38 0 0 0 .01.53L4.48 8.7a.38.38 0 0 0 .56-.03l6.1-7.5a.38.38 0 0 0-.07-.52Z"/><path d="m15.07.65-.67-.53a.38.38 0 0 0-.53.07L8.75 6.93l-.9-.85-.77.95 1.43 1.67a.38.38 0 0 0 .56-.03l6.1-7.5a.38.38 0 0 0-.07-.52Z"/></svg>',
   open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 10v6m-3-3 3-3 3 3" stroke-linecap="round"/></svg>',
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14"/></svg>',
+  image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-7 8"/></svg>',
   qrz: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6m-3-3h6"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   noise: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2l2-5 3 11 3-14 3 12 2-4h3"/></svg>',
@@ -68,6 +69,8 @@ const serverSource = {
     } catch (e) { if (e.status === 409) e.exists = true; throw e; }
   },
   qrz: (id, creds) => api(`api/sessions/${encodeURIComponent(id)}/qrz`, { method: "POST", headers: { "X-QSOPlayer": "1", "Content-Type": "application/json" }, body: JSON.stringify(creds) }),
+  setImage: (id, pid, blob) => api(`api/sessions/${encodeURIComponent(id)}/parties/${encodeURIComponent(pid)}/image`,
+    blob ? { method: "PUT", headers: { "X-QSOPlayer": "1", "Content-Type": "image/jpeg" }, body: blob } : { method: "DELETE", headers: { "X-QSOPlayer": "1" } }),
 };
 let src = null;
 async function source() {
@@ -76,7 +79,7 @@ async function source() {
     const r = await fetch("api/info", { cache: "no-store" });
     if (r.ok && (r.headers.get("content-type") || "").includes("json")) {
       const i = await r.json();
-      if (i && i.version && !i.standalone) return (src = serverSource);
+      if (i && i.version && !i.standalone) { serverSource.readOnly = !!i.readOnly; return (src = serverSource); }
     }
   } catch (e) {}
   return (src = QSOLocal);
@@ -322,7 +325,8 @@ async function renderLibrary() {
             <span>${esc([s.date, s.qsos + " QSOs", s.transmissions + " Durchgänge", fmt(s.duration), rigSummary(s.rigs)].filter(Boolean).join(" · "))}${s.packaged ? " · " + ext + "-Datei" : ""}${s.size ? ` · ${(s.size / 1e6).toFixed(0)} MB` : ""}</span>
             ${s.errors ? `<div class="err">${esc(s.errors.join("; "))}</div>` : ""}</div>
           ${s.errors ? "" : `<div class="acts">
-            ${info.readOnly ? "" : `<button class="iconbtn" data-qrz="${esc(s.id)}" title="Namen und Bilder von QRZ.com ergänzen">${ICON.qrz}</button>`}
+            ${info.readOnly ? "" : `<button class="iconbtn" data-st="${esc(s.id)}" title="Stationen und ihre Bilder">${ICON.image}</button>
+            <button class="iconbtn" data-qrz="${esc(s.id)}" title="Namen und Bilder von QRZ.com ergänzen">${ICON.qrz}</button>`}
             ${local ? `<button class="iconbtn" data-dl="${esc(s.id)}" title="Als ${ext}-Datei speichern">${ICON.download}</button>
                        <button class="iconbtn" data-rm="${esc(s.id)}" title="Aus diesem Browser entfernen">${ICON.trash}</button>`
                     : `<a class="iconbtn" href="api/sessions/${encodeURIComponent(s.id)}/package" download="${esc(s.id + ext)}" title="Als eine ${ext}-Datei herunterladen">${ICON.download}</a>`}
@@ -359,9 +363,10 @@ async function renderLibrary() {
   pane.ondragover = e => e.preventDefault();
   pane.ondrop = e => { e.preventDefault(); depth = 0; drop.hidden = true; const f = e.dataTransfer.files[0]; if (f) upload(f); };
   pane.onclick = async e => {
-    const b = e.target.closest("[data-qrz],[data-dl],[data-rm]");
+    const b = e.target.closest("[data-qrz],[data-dl],[data-rm],[data-st]");
     if (!b) return;
-    if (b.dataset.qrz) qrzDialog(s0, b.dataset.qrz, list.find(x => x.id === b.dataset.qrz));
+    if (b.dataset.st) stationsDialog(s0, b.dataset.st, renderLibrary);
+    else if (b.dataset.qrz) qrzDialog(s0, b.dataset.qrz, list.find(x => x.id === b.dataset.qrz));
     else if (b.dataset.dl) saveLocal(s0, b.dataset.dl);
     else if (b.dataset.rm && confirm("Diesen Mitschnitt aus dem Browser entfernen? Die Datei auf deinem Gerät bleibt, wo sie ist.")) {
       await s0.remove(b.dataset.rm); delete cache[b.dataset.rm]; renderLibrary();
@@ -375,6 +380,60 @@ async function saveLocal(s0, id) {
   a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+/* a picture from the device as a square JPEG of at most 640 px (scaled in the browser, nothing is uploaded) */
+async function toSquareJPEG(file) {
+  const bmp = await createImageBitmap(file);
+  const side = Math.min(bmp.width, bmp.height), out = Math.min(640, side);
+  const c = document.createElement("canvas");
+  c.width = c.height = out;
+  c.getContext("2d").drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, out, out);
+  bmp.close && bmp.close();
+  return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error("Bild konnte nicht umgewandelt werden"))), "image/jpeg", 0.85));
+}
+
+/* station list with their pictures: choose a new one or remove it */
+async function stationsDialog(s0, id, onClose) {
+  const box = document.createElement("div");
+  box.className = "modal";
+  box.innerHTML = `<div class="dlg stations"><h3>${ICON.image} Stationen und Bilder</h3><p class="muted" id="st-title"></p>
+    <div class="st-list" id="st-list"><div class="muted">Lade …</div></div>
+    <p class="hint">${s0.standalone ? "Bilder werden auf diesem Gerät quadratisch zugeschnitten, verkleinert und in die Datei geschrieben – nichts wird hochgeladen." : "Bilder werden quadratisch zugeschnitten, verkleinert und von der QSOPlayer-App auf diesem Gerät in die Sitzung geschrieben."} Speichere die Datei danach mit ⬇, um sie weiterzugeben.</p>
+    <div class="btns"><button type="button" class="pill" data-close>Fertig</button></div></div>`;
+  document.body.appendChild(box);
+  let changed = false;
+  const close = () => { box.remove(); if (changed && onClose) onClose(); };
+  $("[data-close]", box).onclick = close;
+  box.onclick = e => { if (e.target === box) close(); };
+  async function draw() {
+    delete cache[id];
+    const data = await getSession(id);
+    $("#st-title", box).textContent = data.s.title;
+    const ps = data.s.parties.filter(p => p.kind !== "noise" && p.kind !== "monitor");
+    $("#st-list", box).innerHTML = ps.map(p => `<div class="st-row" data-pid="${esc(p.id)}">
+        ${avatar(p)}
+        <div class="st-meta"><b>${esc(partyLabel(p))}</b><span>${esc(p.fullName || (p.side === "home" ? "eigene Station" : ""))}</span></div>
+        <label class="pill ghost" title="Bild wählen">${ICON.image}<span>${p.imageUrl ? "Ändern" : "Bild"}</span><input type="file" accept="image/*" hidden></label>
+        ${p.imageUrl ? `<button class="iconbtn" data-del title="Bild entfernen">${ICON.trash}</button>` : ""}
+      </div>`).join("");
+  }
+  async function apply(row, fn) {
+    row.classList.add("busy");
+    try { await fn(); changed = true; await draw(); }
+    catch (err) { row.classList.remove("busy"); alert("Das hat nicht geklappt: " + err.message); }
+  }
+  $("#st-list", box).onchange = e => {
+    const input = e.target.closest("input[type=file]"), row = e.target.closest(".st-row");
+    if (!input || !input.files[0]) return;
+    const file = input.files[0];
+    apply(row, async () => s0.setImage(id, row.dataset.pid, await toSquareJPEG(file)));
+  };
+  $("#st-list", box).onclick = e => {
+    const del = e.target.closest("[data-del]"), row = e.target.closest(".st-row");
+    if (del && confirm("Bild dieser Station entfernen?")) apply(row, () => s0.setImage(id, row.dataset.pid, null));
+  };
+  try { await draw(); } catch (err) { $("#st-list", box).textContent = "Fehler: " + err.message; }
 }
 
 /* QRZ enrichment with a login that is used for this run only */
@@ -491,9 +550,11 @@ function renderChat(sid, data, ci, focusK) {
       <a class="iconbtn back" href="${base}" title="Zurück">${ICON.back}</a>
       ${c.all ? ALL_AV : avatar(c.lead)}
       <div class="t"><b>${esc(c.title)}</b><span id="sub">${esc(c.all ? `${data.chats.length - 1} QSOs · ${c.msgs.length} Durchgänge` : [c.rig ? rig(c.rig) : "", labels.join(", ")].filter(Boolean).join(" · "))}</span></div>
+      ${src && !src.readOnly ? `<button class="iconbtn" id="stations" title="Stationen und ihre Bilder">${ICON.image}</button>` : ""}
       <a class="pill ghost" href="${base}/call/${ci}" title="Als Anruf abspielen">${ICON.phone}<span>Anruf</span></a>
       <button class="pill" id="pa">${ICON.play}<span>Alle abspielen</span></button>
     </div><div class="msgs" id="msgs"></div>`;
+  if ($("#stations")) $("#stations").onclick = () => stationsDialog(src, sid, () => { delete cache[sid]; root.dataset.sid = ""; route(); });
   $("#pa").onclick = () => { if (player.chain && player.playing()) player.stop(); else { player.chain = true; player.play(0); } };
 
   const box = $("#msgs");
