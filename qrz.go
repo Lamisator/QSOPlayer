@@ -13,9 +13,11 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -275,14 +277,15 @@ func readCredentials(file string) (string, string, error) {
 func cmdQRZ(args []string) error {
 	fl := flag.NewFlagSet("qrz", flag.ExitOnError)
 	home, _ := os.UserHomeDir()
-	credFile := fl.String("login", filepath.Join(home, ".config", "qsoplayer", "qrz.env"), "file with QRZ_USER= and QRZ_PASSWORD=")
+	credFile := fl.String("login", filepath.Join(home, ".config", "qsoplayer", "qrz.env"), "file with QRZ_USER= and QRZ_PASSWORD= (asked for interactively if missing)")
 	force := fl.Bool("force", false, "replace pictures and names that are already there")
 	doImages := fl.Bool("images", true, "fetch pictures into images/")
 	doNames := fl.Bool("names", true, "fetch names into session.json")
 	fl.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: qsoplayer qrz [-force] [-images=false] [-names=false] [-login FILE] SESSION-FOLDER\n\n"+
+		fmt.Fprintln(os.Stderr, "usage: qsoplayer qrz [-force] [-images=false] [-names=false] [-login FILE] SESSION-FOLDER|FILE.qsop\n\n"+
 			"Looks up every party on QRZ.com (needs a QRZ XML subscription): the picture goes to images/<party id>.jpg,\n"+
-			"the name to session.json (name = name used on air, fullName = first and last name).")
+			"the name to session.json (name = name used on air, fullName = first and last name). A .qsop file is\n"+
+			"updated in place. Without a login file the QRZ login is asked for and not stored.")
 		fl.PrintDefaults()
 	}
 	fl.Parse(args)
@@ -290,32 +293,82 @@ func cmdQRZ(args []string) error {
 		fl.Usage()
 		os.Exit(2)
 	}
-	dir := fl.Arg(0)
-	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
-		return errors.New("qrz: give a session folder (unpacked); pack it afterwards with qsoplayer pack")
+	user, pass, err := readCredentials(*credFile)
+	if err != nil {
+		if user, pass, err = askCredentials(); err != nil {
+			return err
+		}
 	}
+	opt := qrzOptions{Force: *force, Images: *doImages, Names: *doNames}
+	_, err = enrichPath(fl.Arg(0), user, pass, opt, os.Stdout)
+	return err
+}
+
+// qrzOptions controls what enrichDir fetches.
+type qrzOptions struct {
+	Force, Images, Names bool
+}
+
+// enrichPath enriches a session folder in place, or a .qsop package by unpacking, enriching and repacking it.
+func enrichPath(path, user, pass string, opt qrzOptions, out io.Writer) (map[string]int, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if st.IsDir() {
+		return enrichDir(path, user, pass, opt, out)
+	}
+	tmp, err := os.MkdirTemp(filepath.Dir(path), ".qrz-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmp)
+	if err := unpack(path, tmp); err != nil {
+		return nil, err
+	}
+	stats, err := enrichDir(tmp, user, pass, opt, out)
+	if err != nil {
+		return stats, err
+	}
+	part := path + ".part"
+	f, err := os.Create(part)
+	if err != nil {
+		return stats, err
+	}
+	_, err = WritePackage(f, os.DirFS(tmp))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(part, path)
+	}
+	if err != nil {
+		os.Remove(part)
+	}
+	return stats, err
+}
+
+// enrichDir fetches pictures and names of all parties of the session folder dir from QRZ.com.
+func enrichDir(dir, user, pass string, opt qrzOptions, out io.Writer) (map[string]int, error) {
+	force, doImages, doNames := &opt.Force, &opt.Images, &opt.Names
 	s, probs := LoadSession(os.DirFS(dir), sessionID(filepath.Base(dir)))
 	if s == nil {
 		for _, p := range probs {
-			fmt.Println(p)
+			fmt.Fprintln(out, p)
 		}
-		return errors.New("qrz: session is invalid")
-	}
-	user, pass, err := readCredentials(*credFile)
-	if err != nil {
-		return err
+		return nil, errors.New("qrz: session is invalid")
 	}
 	c := &qrzClient{user: user, pass: pass, http: &http.Client{Timeout: 30 * time.Second}}
 	if err := c.login(); err != nil {
-		return err
+		return nil, err
 	}
 	if c.subExp == "" || strings.EqualFold(c.subExp, "non-subscriber") {
-		fmt.Fprintln(os.Stderr, "warning: QRZ reports no XML subscription – pictures and names are usually not included")
+		fmt.Fprintln(out, "warning: QRZ reports no XML subscription – pictures and names are usually not included")
 	} else {
-		fmt.Printf("QRZ login OK (subscription until %s)\n", c.subExp)
+		fmt.Fprintf(out, "QRZ login OK (subscription until %s)\n", c.subExp)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "images"), 0o755); err != nil {
-		return err
+		return nil, err
 	}
 
 	cache := map[string]*qrzCall{}
@@ -325,7 +378,7 @@ func cmdQRZ(args []string) error {
 		}
 		r, err := c.lookup(call)
 		if err != nil {
-			fmt.Printf("%-26s %s: %v\n", id, call, err)
+			fmt.Fprintf(out, "%-26s %s: %v\n", id, call, err)
 		}
 		cache[call] = r
 		time.Sleep(250 * time.Millisecond) // be gentle with the API
@@ -399,12 +452,12 @@ func cmdQRZ(args []string) error {
 				}
 				jpg, err := c.fetchImage(r.Image)
 				if err != nil {
-					fmt.Printf("%-26s %s: %v\n", p.ID, r.Call, err)
+					fmt.Fprintf(out, "%-26s %s: %v\n", p.ID, r.Call, err)
 					continue
 				}
 				file := strings.NewReplacer("/", "_", " ", "_").Replace(p.ID) + ".jpg"
 				if err := os.WriteFile(filepath.Join(dir, "images", file), jpg, 0o644); err != nil {
-					return err
+					return stats, err
 				}
 				credits[file] = fmt.Sprintf("%s – picture of %s from https://www.qrz.com/db/%s (%s)", file, r.Call, r.Call, time.Now().Format("2006-01-02"))
 				line = append(line, fmt.Sprintf("picture of %s (%d KB)", r.Call, len(jpg)/1024))
@@ -420,7 +473,7 @@ func cmdQRZ(args []string) error {
 		if len(line) == 0 {
 			line = append(line, "nothing new")
 		}
-		fmt.Printf("%-26s %s\n", p.ID, strings.Join(line, "; "))
+		fmt.Fprintf(out, "%-26s %s\n", p.ID, strings.Join(line, "; "))
 	}
 
 	if len(names) > 0 {
@@ -429,16 +482,16 @@ func cmdQRZ(args []string) error {
 				p.Name, p.FullName = n[0], n[1]
 			}
 		}); err != nil {
-			return err
+			return stats, err
 		}
 		credits["names"] = "names – first and last names of the parties from https://www.qrz.com (" + time.Now().Format("2006-01-02") + ")"
 	}
 	if err := writeCredits(filepath.Join(dir, creditsFile), credits); err != nil {
-		return err
+		return stats, err
 	}
-	fmt.Printf("%d names and %d pictures written; %d without name and %d without picture on QRZ; %d unchanged (-force refetches)\n",
+	fmt.Fprintf(out, "%d names and %d pictures written; %d without name and %d without picture on QRZ; %d unchanged (-force refetches)\n",
 		stats["names"], stats["pictures"], stats["no name"], stats["no picture"], stats["unchanged"])
-	return nil
+	return stats, nil
 }
 
 func readCredits(p string) map[string]string {
@@ -470,4 +523,70 @@ func writeCredits(p string, m map[string]string) error {
 		b.WriteString(m[k] + "\n")
 	}
 	return os.WriteFile(p, []byte(b.String()), 0o644)
+}
+
+// askCredentials asks for the QRZ login on the terminal (password without echo); nothing is stored.
+func askCredentials() (string, string, error) {
+	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return "", "", errors.New("no QRZ login: create ~/.config/qsoplayer/qrz.env or set QRZ_USER/QRZ_PASSWORD")
+	}
+	defer tty.Close()
+	in := bufio.NewReader(tty)
+	fmt.Fprint(tty, "QRZ user (call): ")
+	user, _ := in.ReadString('\n')
+	fmt.Fprint(tty, "QRZ password: ")
+	echoOff := exec.Command("stty", "-echo")
+	echoOff.Stdin = tty
+	echoOff.Run()
+	pass, _ := in.ReadString('\n')
+	echoOn := exec.Command("stty", "echo")
+	echoOn.Stdin = tty
+	echoOn.Run()
+	fmt.Fprintln(tty)
+	user, pass = strings.TrimSpace(user), strings.TrimRight(pass, "\r\n")
+	if user == "" || pass == "" {
+		return "", "", errors.New("no QRZ login given")
+	}
+	return user, pass, nil
+}
+
+// unpack extracts a .qsop package (or a zip with one top-level folder) into dir.
+func unpack(pkg, dir string) error {
+	fsys, closer, err := OpenSessionFS(pkg)
+	if err != nil {
+		return err
+	}
+	if closer != nil {
+		defer closer.Close()
+	}
+	return fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || p == "." {
+			return err
+		}
+		if !fs.ValidPath(p) || p == mimeEntry {
+			return nil
+		}
+		dst := filepath.Join(dir, filepath.FromSlash(p))
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0o755)
+		}
+		src, err := fsys.Open(p)
+		if err != nil {
+			return err
+		}
+		defer src.Close()
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		f, err := os.Create(dst)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(f, src)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		return err
+	})
 }

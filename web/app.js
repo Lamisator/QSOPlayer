@@ -24,6 +24,8 @@ const ICON = {
   ticks: '<svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><path d="M11.07.65 10.4.12a.38.38 0 0 0-.53.07L4.75 6.93 2.18 4.5a.38.38 0 0 0-.53.01l-.48.5a.38.38 0 0 0 .01.53L4.48 8.7a.38.38 0 0 0 .56-.03l6.1-7.5a.38.38 0 0 0-.07-.52Z"/><path d="m15.07.65-.67-.53a.38.38 0 0 0-.53.07L8.75 6.93l-.9-.85-.77.95 1.43 1.67a.38.38 0 0 0 .56-.03l6.1-7.5a.38.38 0 0 0-.07-.52Z"/></svg>',
   open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 10v6m-3-3 3-3 3 3" stroke-linecap="round"/></svg>',
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14"/></svg>',
+  qrz: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6m-3-3h6"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   noise: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2l2-5 3 11 3-14 3 12 2-4h3"/></svg>',
 };
 
@@ -41,10 +43,43 @@ function toggleTheme() {
 
 /* ---------- data ---------- */
 const cache = {};
-async function api(path) {
-  const r = await fetch(path, { cache: "no-store" });
-  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+async function api(path, opts) {
+  const r = await fetch(path, { cache: "no-store", ...opts });
+  if (!r.ok) {
+    let body = null;
+    try { body = await r.json(); } catch (e) {}
+    const err = new Error((body && body.error) || r.statusText);
+    Object.assign(err, body || {}, { status: r.status });
+    throw err;
+  }
   return r.json();
+}
+
+/* Where sessions come from: the local QSOPlayer app (Go server on this device), or – when the
+   page is served as plain files, e.g. from qsoplayer.dm2lap.com – this browser itself (standalone.js). */
+const serverSource = {
+  standalone: false,
+  info: () => api("api/info"),
+  list: () => api("api/sessions"),
+  get: id => api("api/sessions/" + encodeURIComponent(id)),
+  async open(file, replace) {
+    try {
+      return await api(`api/sessions?name=${encodeURIComponent(file.name)}${replace ? "&replace=1" : ""}`, { method: "POST", headers: { "X-QSOPlayer": "1" }, body: file });
+    } catch (e) { if (e.status === 409) e.exists = true; throw e; }
+  },
+  qrz: (id, creds) => api(`api/sessions/${encodeURIComponent(id)}/qrz`, { method: "POST", headers: { "X-QSOPlayer": "1", "Content-Type": "application/json" }, body: JSON.stringify(creds) }),
+};
+let src = null;
+async function source() {
+  if (src) return src;
+  try {
+    const r = await fetch("api/info", { cache: "no-store" });
+    if (r.ok && (r.headers.get("content-type") || "").includes("json")) {
+      const i = await r.json();
+      if (i && i.version && !i.standalone) return (src = serverSource);
+    }
+  } catch (e) {}
+  return (src = QSOLocal);
 }
 
 function partyLabel(p) {
@@ -128,7 +163,10 @@ function mainRig(cm, q) {
 }
 
 async function getSession(id) {
-  if (!cache[id]) cache[id] = api("api/sessions/" + encodeURIComponent(id)).then(prepare).catch(e => { delete cache[id]; throw e; });
+  if (!cache[id]) cache[id] = source().then(s => s.get(id, (n, total) => {
+    const el = document.getElementById("loading");
+    if (el) el.textContent = `Lade Aufnahmen … ${n} von ${total}`;
+  })).then(prepare).catch(e => { delete cache[id]; throw e; });
   return cache[id];
 }
 
@@ -209,6 +247,7 @@ async function route() {
   view = null;
   try {
     if (parts[0] === "s" && parts[1]) {
+      if (!cache[parts[1]]) root.innerHTML = `<div class="app"><div class="empty"><div><b>${esc(parts[1])}</b><br><span id="loading">Lade …</span></div></div></div>`;
       const data = await getSession(parts[1]);
       const mode = parts[2] || "chat";
       const ci = Math.min(Math.max(+parts[3] || 0, 0), data.chats.length - 1);
@@ -233,27 +272,35 @@ function rigSummary(rigs) {
 async function renderLibrary() {
   player.load([]);
   document.title = "QSOPlayer";
-  const [list, info] = await Promise.all([api("api/sessions"), api("api/info").catch(() => ({ readOnly: true }))]);
+  const s0 = await source();
+  const [list, info] = await Promise.all([s0.list(), s0.info().catch(() => ({ readOnly: true }))]);
   const ext = info.extension || ".qsop";
+  const local = !!s0.standalone;
+  const intro = local
+    ? `Als Chat lesen oder wie einen Anruf abspielen. <b>Alles läuft in deinem Browser</b>: ${esc(ext)}-Dateien werden nur auf diesem Gerät geöffnet und gespeichert, nichts wird hochgeladen. Eine ${esc(ext)}-Datei hierher ziehen oder öffnen.`
+    : `Als Chat lesen oder wie einen Anruf abspielen.${info.readOnly ? "" : ` Eine <b>${esc(ext)}</b>-Datei hierher ziehen, um sie zu öffnen.`}`;
   root.innerHTML = `<div class="app"><div class="chat" id="libchat"><div class="chat-head">
       <div class="av" style="background-color:var(--accent)"><img src="icon.svg" alt="" width="40" height="40"></div>
-      <div class="t"><b>QSOPlayer</b><span>${list.length} Mitschnitt${list.length === 1 ? "" : "e"}${info.version ? " · v" + esc(info.version) : ""}</span></div>
+      <div class="t"><b>QSOPlayer</b><span>${list.length} Mitschnitt${list.length === 1 ? "" : "e"}${local ? " · im Browser" : info.version ? " · v" + esc(info.version) : ""}</span></div>
       ${info.readOnly ? "" : `<label class="pill" title="${ext}-Datei öffnen">${ICON.open}<span>Öffnen</span><input type="file" id="file" accept="${ext}" hidden></label>`}
       <button class="iconbtn" id="theme" title="Hell/Dunkel">${ICON.moon}</button></div>
     <div class="libwrap"><div class="lib">
-      <h2>Mitschnitte</h2><p class="sub">Als Chat lesen oder wie einen Anruf abspielen.${info.readOnly ? "" : ` Eine <b>${ext}</b>-Datei hierher ziehen, um sie zu öffnen.`}</p>
+      <h2>Mitschnitte</h2><p class="sub">${intro}</p>
       <div class="notice" id="notice" hidden></div>
       ${list.length ? list.map(s => `
         <div class="card">
           <div class="av" style="background-color:${esc(colorFor(s.id))}">${esc((s.event || s.title).replace(/[^A-ZÄÖÜ0-9]/g, "").slice(0, 4) || "QSO")}</div>
           <div class="meta"><b>${esc(s.title)}</b>
-            <span>${esc([s.date, s.qsos + " QSOs", s.transmissions + " Durchgänge", fmt(s.duration), rigSummary(s.rigs)].filter(Boolean).join(" · "))}${s.packaged ? " · " + ext + "-Datei" : ""}</span>
+            <span>${esc([s.date, s.qsos + " QSOs", s.transmissions + " Durchgänge", fmt(s.duration), rigSummary(s.rigs)].filter(Boolean).join(" · "))}${s.packaged ? " · " + ext + "-Datei" : ""}${s.size ? ` · ${(s.size / 1e6).toFixed(0)} MB` : ""}</span>
             ${s.errors ? `<div class="err">${esc(s.errors.join("; "))}</div>` : ""}</div>
           ${s.errors ? "" : `<div class="acts">
-            <a class="iconbtn" href="api/sessions/${encodeURIComponent(s.id)}/package" download="${esc(s.id + ext)}" title="Als eine ${ext}-Datei herunterladen">${ICON.download}</a>
+            ${info.readOnly ? "" : `<button class="iconbtn" data-qrz="${esc(s.id)}" title="Namen und Bilder von QRZ.com ergänzen">${ICON.qrz}</button>`}
+            ${local ? `<button class="iconbtn" data-dl="${esc(s.id)}" title="Als ${ext}-Datei speichern">${ICON.download}</button>
+                       <button class="iconbtn" data-rm="${esc(s.id)}" title="Aus diesem Browser entfernen">${ICON.trash}</button>`
+                    : `<a class="iconbtn" href="api/sessions/${encodeURIComponent(s.id)}/package" download="${esc(s.id + ext)}" title="Als eine ${ext}-Datei herunterladen">${ICON.download}</a>`}
             <a class="pill ghost" href="#/s/${encodeURIComponent(s.id)}/chat/0">${ICON.chat}<span>Chat</span></a>
             <a class="pill" href="#/s/${encodeURIComponent(s.id)}/call/0">${ICON.phone}<span>Anruf</span></a></div>`}
-        </div>`).join("") : `<div class="card"><div class="meta"><b>Keine Mitschnitte gefunden</b><span>Lege Sitzungsordner (mit session.json) oder ${ext}-Dateien in den Bibliotheksordner${info.readOnly ? "" : " oder öffne eine " + ext + "-Datei"}.</span></div></div>`}
+        </div>`).join("") : `<div class="card"><div class="meta"><b>Noch keine Mitschnitte</b><span>${local ? `Öffne eine ${ext}-Datei oder zieh sie hierher – sie bleibt auf diesem Gerät.` : `Lege Sitzungsordner (mit session.json) oder ${ext}-Dateien in den Bibliotheksordner${info.readOnly ? "" : " oder öffne eine " + ext + "-Datei"}.`}</span></div></div>`}
     </div></div><div class="drop" id="drop" hidden><div>${ICON.open}<b>${ext}-Datei loslassen zum Öffnen</b></div></div></div></div>`;
   $("#theme").onclick = toggleTheme;
   if (info.readOnly) return;
@@ -262,21 +309,19 @@ async function renderLibrary() {
   async function upload(file, replace) {
     if (!file.name.toLowerCase().endsWith(ext)) { notice(`Nur ${esc(ext)}-Dateien können geöffnet werden.`, true); return; }
     notice(`Öffne <b>${esc(file.name)}</b> (${(file.size / 1e6).toFixed(1)} MB) …`);
-    let r, body;
+    let res;
     try {
-      r = await fetch(`api/sessions?name=${encodeURIComponent(file.name)}${replace ? "&replace=1" : ""}`, { method: "POST", headers: { "X-QSOPlayer": "1" }, body: file });
-      body = await r.json().catch(() => ({ error: r.statusText }));
-    } catch (e) { notice("Hochladen fehlgeschlagen: " + esc(e.message), true); return; }
-    if (r.status === 409) {
-      if (confirm(`„${body.id}“ ist schon in der Bibliothek. Ersetzen?`)) return upload(file, true);
-      notice("Nicht geöffnet – gibt es schon.", true); return;
-    }
-    if (!r.ok) {
-      notice(`<b>${esc(file.name)}</b> ist keine gültige ${esc(ext)}-Datei: ${esc(body.error || r.statusText)}${body.problems && body.problems.length ? "<ul>" + body.problems.slice(0, 8).map(p => `<li>${esc(p)}</li>`).join("") + "</ul>" : ""}`, true);
+      res = await s0.open(file, replace);
+    } catch (e) {
+      if (e.exists) {
+        if (confirm(`„${e.id}“ gibt es schon. Ersetzen?`)) return upload(file, true);
+        notice("Nicht geöffnet – gibt es schon.", true); return;
+      }
+      notice(`<b>${esc(file.name)}</b> ist keine gültige ${esc(ext)}-Datei: ${esc(e.message)}${e.problems && e.problems.length ? "<ul>" + e.problems.slice(0, 8).map(p => `<li>${esc(p)}</li>`).join("") + "</ul>" : ""}`, true);
       return;
     }
-    delete cache[body.id];
-    go(`#/s/${encodeURIComponent(body.id)}/chat/0`);
+    delete cache[res.id];
+    go(`#/s/${encodeURIComponent(res.id)}/chat/0`);
   }
   $("#file").onchange = e => { const f = e.target.files[0]; if (f) upload(f); e.target.value = ""; };
   const pane = $("#libchat"), drop = $("#drop");
@@ -285,6 +330,75 @@ async function renderLibrary() {
   pane.ondragleave = () => { if (--depth <= 0) { depth = 0; drop.hidden = true; } };
   pane.ondragover = e => e.preventDefault();
   pane.ondrop = e => { e.preventDefault(); depth = 0; drop.hidden = true; const f = e.dataTransfer.files[0]; if (f) upload(f); };
+  pane.onclick = async e => {
+    const b = e.target.closest("[data-qrz],[data-dl],[data-rm]");
+    if (!b) return;
+    if (b.dataset.qrz) qrzDialog(s0, b.dataset.qrz, list.find(x => x.id === b.dataset.qrz));
+    else if (b.dataset.dl) saveLocal(s0, b.dataset.dl);
+    else if (b.dataset.rm && confirm("Diesen Mitschnitt aus dem Browser entfernen? Die Datei auf deinem Gerät bleibt, wo sie ist.")) {
+      await s0.remove(b.dataset.rm); delete cache[b.dataset.rm]; renderLibrary();
+    }
+  };
+}
+
+async function saveLocal(s0, id) {
+  const { blob, name } = await s0.download(id);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+/* QRZ enrichment with a login that is used for this run only */
+function qrzDialog(s0, id, sum) {
+  const local = !!s0.standalone;
+  const box = document.createElement("div");
+  box.className = "modal";
+  box.innerHTML = `<form class="dlg" autocomplete="on">
+      <h3>${ICON.qrz} Namen und Bilder von QRZ.com</h3>
+      <p class="muted">${esc(sum ? sum.title : id)}</p>
+      <label>QRZ-Benutzer (Rufzeichen)<input name="user" autocomplete="username" required autocapitalize="characters"></label>
+      <label>QRZ-Passwort<input name="password" type="password" autocomplete="current-password" required></label>
+      <label class="chk"><input type="checkbox" name="force"> vorhandene Namen und Bilder ersetzen</label>
+      <p class="hint">${local
+        ? "Der Login geht <b>direkt von diesem Browser an QRZ.com</b> und wird nicht gespeichert; die Datei wird hier auf dem Gerät ergänzt. Nötig ist ein QRZ-XML-Abo. <b>Bilder:</b> QRZ erlaubt Webseiten nicht, Bilder auszulesen – im Browser kommen deshalb meist nur Namen dazu. Bilder holt die lokale QSOPlayer-App (<code>qsoplayer qrz</code>)."
+        : "Der Login geht von dieser QSOPlayer-App auf deinem Gerät an QRZ.com und wird nicht gespeichert. Nötig ist ein QRZ-XML-Abo."}</p>
+      <pre class="log" hidden></pre>
+      <div class="btns"><button type="button" class="pill ghost" data-close>Schließen</button><button class="pill" type="submit">Ergänzen</button></div>
+    </form>`;
+  document.body.appendChild(box);
+  const form = $("form", box), logEl = $(".log", box);
+  const close = () => { box.remove(); renderLibrary(); };
+  $("[data-close]", box).onclick = close;
+  box.onclick = e => { if (e.target === box) close(); };
+  form.user.focus();
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const btn = $("button[type=submit]", form);
+    btn.disabled = true; btn.textContent = "Läuft …";
+    logEl.hidden = false; logEl.textContent = "";
+    const add = m => { logEl.textContent += m + "\n"; logEl.scrollTop = logEl.scrollHeight; };
+    try {
+      const r = await s0.qrz(id, { user: form.user.value.trim(), password: form.password.value, force: form.force.checked }, add);
+      if (!local) r.log.split("\n").filter(Boolean).forEach(add);
+      const st = r.stats || {};
+      add(`\nFertig: ${st.names || 0} Namen, ${st.pictures || 0} Bilder` + (st["pictures blocked"] ? `, ${st["pictures blocked"]} Bilder von QRZ für Webseiten gesperrt` : "") +
+        (st["no name"] ? `, ${st["no name"]} ohne Namen` : "") + (st["no picture"] ? `, ${st["no picture"]} ohne Bild` : "") + ".");
+      delete cache[id];
+      form.password.value = "";
+      btn.textContent = "Fertig";
+      if (local) {
+        const dl = document.createElement("button");
+        dl.type = "button"; dl.className = "pill"; dl.innerHTML = `${ICON.download}<span>Ergänzte Datei speichern</span>`;
+        dl.onclick = () => saveLocal(s0, id);
+        $(".btns", form).appendChild(dl);
+        btn.remove();
+      }
+    } catch (err) {
+      add("Fehler: " + err.message);
+      btn.disabled = false; btn.textContent = "Nochmal";
+    }
+  };
 }
 
 /* ---------- chat view ---------- */

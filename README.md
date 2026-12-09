@@ -22,7 +22,7 @@ packages – see [FORMAT.md](FORMAT.md).
 | `qsoplayer serve [-lib DIR] [-addr HOST:PORT] [-open] [-readonly]` | web player (env `QSOPLAYER_LIB`, `QSOPLAYER_ADDR`, `QSOPLAYER_READONLY=1`) |
 | `qsoplayer validate PATH…` | check session folders or packages |
 | `qsoplayer pack SESSION [OUT.qsop]` | write a session as one `.qsop` exchange file |
-| `qsoplayer qrz [-force] [-images=false] [-names=false] SESSION-FOLDER` | fetch picture and name of every party from QRZ.com |
+| `qsoplayer qrz [-force] [-images=false] [-names=false] SESSION-FOLDER\|FILE.qsop` | fetch picture and name of every party from QRZ.com; asks for the login if there is no login file |
 
 Sessions are reloaded when their `session.json` (or package) changes – no restart needed.
 
@@ -49,8 +49,19 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
   environment. Pictures are scaled to 640 px, their source is listed in `images/SOURCES.txt`, and
   both go into the `.qsop` file with `pack`.
 
+## In the browser: https://qsoplayer.dm2lap.com
+
+The same player runs **entirely in the browser** when it is served as plain files (`deploy/`):
+`.qsop` files are opened, played and kept only on the device (IndexedDB) – nothing is uploaded,
+the server keeps no access logs. *Namen und Bilder von QRZ.com* asks for the QRZ login just in
+time; the browser talks to QRZ.com directly and writes the enriched `.qsop` on the device.
+QRZ allows web pages to read its data (names) but **not its pictures** – those can only be
+fetched by the local app (`qsoplayer qrz FILE.qsop` or the same dialog in `qsoplayer serve`).
+
+Deploy: `deploy/deploy.sh` (nginx container behind Traefik on k-inf1, `/srv/docker/qsoplayer`).
+
 ## As a web application
 
-It binds to `127.0.0.1` by default. QSOPlayer has **no login**; to put it on the internet,
-run it behind a reverse proxy with authentication (e.g. the passkey gate used for other
-services) and keep `-addr` on localhost.
+`qsoplayer serve` binds to `127.0.0.1` by default. It has **no login** and serves your library
+files; to put *that* on the internet, run it behind a reverse proxy with authentication and keep
+`-addr` on localhost. For a public player use the browser-only deployment above.

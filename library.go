@@ -136,6 +136,19 @@ func (l *Library) List() ([]Summary, error) {
 	return out, nil
 }
 
+// Path returns the folder or package file of a session.
+func (l *Library) Path(id string) (string, error) {
+	cands, err := l.candidates()
+	if err != nil {
+		return "", err
+	}
+	p, ok := cands[id]
+	if !ok {
+		return "", fs.ErrNotExist
+	}
+	return p, nil
+}
+
 // Get returns a loaded session with its file system.
 func (l *Library) Get(id string) (*Session, fs.FS, error) {
 	cands, err := l.candidates()

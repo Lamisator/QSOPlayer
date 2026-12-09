@@ -132,6 +132,21 @@ button{font:inherit;color:inherit}
 .drop svg{width:42px;height:42px}
 label.pill{cursor:pointer}
 
+.modal{position:fixed;inset:0;z-index:30;background:rgba(11,20,26,.55);display:grid;place-items:center;padding:16px}
+.dlg{background:var(--panel);color:var(--text);border-radius:14px;padding:20px 22px;width:min(480px,100%);max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:10px}
+.dlg h3{margin:0;font-size:18px;display:flex;align-items:center;gap:8px}
+.dlg h3 svg{width:22px;height:22px;color:var(--accent)}
+.dlg .muted{margin:-6px 0 4px;color:var(--muted)}
+.dlg label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.dlg label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--text)}
+.dlg input:not([type=checkbox]){font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px}
+.dlg .hint{font-size:12.5px;color:var(--muted);margin:2px 0;line-height:1.45}
+.dlg code{font-size:12px}
+.dlg .log{background:var(--panel2);border-radius:8px;padding:10px;font-size:12px;max-height:220px;overflow:auto;white-space:pre-wrap;margin:0}
+.dlg .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.dlg .btns .pill:disabled{opacity:.6;cursor:default}
+button.iconbtn{font:inherit}
+
 /* ---------- call view ---------- */
 .call{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;color:#e9edef;
   background:radial-gradient(120% 70% at 50% 0%,#1d3b39 0%,#0f1f22 45%,#0b141a 100%);overflow:hidden}

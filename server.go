@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -31,6 +32,7 @@ func newHandler(lib *Library, readOnly bool) http.Handler {
 	mux.HandleFunc("GET /api/sessions/{id}", s.getSession)
 	mux.HandleFunc("GET /api/sessions/{id}/package", s.download)
 	mux.HandleFunc("POST /api/sessions", s.upload)
+	mux.HandleFunc("POST /api/sessions/{id}/qrz", s.enrich)
 	mux.HandleFunc("GET /media/{id}/{path...}", s.media)
 	mux.Handle("GET /", http.FileServerFS(static))
 	return securityHeaders(logRequests(mux))
@@ -115,6 +117,42 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 		log.Printf("imported %s", id)
 		writeJSON(w, map[string]any{"id": id, "problems": msgs})
 	}
+}
+
+// enrich fetches QRZ pictures and names for a session with a login that is used once and not stored.
+// This runs in the local app, i.e. on the user's own device.
+func (s *server) enrich(w http.ResponseWriter, r *http.Request) {
+	if s.readOnly {
+		http.Error(w, "this player is read-only", http.StatusForbidden)
+		return
+	}
+	if r.Header.Get("X-QSOPlayer") != "1" || !sameOrigin(r) {
+		http.Error(w, "cross-site request refused", http.StatusForbidden)
+		return
+	}
+	var req struct {
+		User     string `json:"user"`
+		Password string `json:"password"`
+		Force    bool   `json:"force"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil || req.User == "" || req.Password == "" {
+		http.Error(w, "QRZ user and password needed", http.StatusBadRequest)
+		return
+	}
+	path, err := s.lib.Path(r.PathValue("id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	var log strings.Builder
+	stats, err := enrichPath(path, req.User, req.Password, qrzOptions{Force: req.Force, Images: true, Names: true}, &log)
+	res := map[string]any{"log": log.String(), "stats": stats}
+	if err != nil {
+		res["error"] = err.Error()
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusBadGateway)
+	}
+	writeJSON(w, res)
 }
 
 func sameOrigin(r *http.Request) bool {

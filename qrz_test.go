@@ -152,6 +152,59 @@ func TestCmdImagesWithFakeQRZ(t *testing.T) {
 	}
 }
 
+func TestEnrichPackageViaAPI(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch {
+		case r.URL.Path == "/pic.png":
+			png.Encode(w, image.NewRGBA(image.Rect(0, 0, 10, 10)))
+		case q.Get("username") != "":
+			fmt.Fprint(w, `<QRZDatabase><Session><Key>K</Key><SubExp>2027</SubExp></Session></QRZDatabase>`)
+		default:
+			fmt.Fprintf(w, `<QRZDatabase><Callsign><call>%s</call><fname>Ralf</fname><name>Muster</name><image>%s/pic.png</image></Callsign><Session><Key>K</Key></Session></QRZDatabase>`, q.Get("callsign"), "http://"+r.Host)
+		}
+	}))
+	defer srv.Close()
+	qrzURL = srv.URL + "/xml"
+
+	lib, src := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(src, SessionFile), []byte(`{"format":"qsoplayer/1","title":"t","date":"2026-12-08",
+	 "parties":[{"id":"DL4DAE","call":"DL4DAE"}],"qsos":[{"id":"q","title":"q"}],
+	 "transmissions":[{"id":"1","qso":"q","party":"DL4DAE","start":"18:00:00","text":"x"}]}`), 0o644)
+	f, _ := os.Create(filepath.Join(lib, "t.qsop"))
+	WritePackage(f, os.DirFS(src))
+	f.Close()
+
+	h := newHandler(NewLibrary(lib), false)
+	do := func(hdr bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "/api/sessions/t/qrz", strings.NewReader(`{"user":"DM2LAP","password":"pw"}`))
+		if hdr {
+			req.Header.Set("X-QSOPlayer", "1")
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := do(false); rec.Code != http.StatusForbidden {
+		t.Fatalf("without header: %d", rec.Code)
+	}
+	if rec := do(true); rec.Code != 200 {
+		t.Fatalf("enrich: %d %s", rec.Code, rec.Body)
+	}
+	fsys, closer, err := OpenSessionFS(filepath.Join(lib, "t.qsop"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer.Close()
+	s, _ := LoadSession(fsys, "t")
+	if s.Parties[0].FullName != "Ralf Muster" || s.Parties[0].Image != "images/DL4DAE.jpg" {
+		t.Fatalf("package not enriched: %+v", s.Parties[0])
+	}
+	if b, _ := fs.ReadFile(fsys, mimeEntry); string(b) != MimeType {
+		t.Fatal("mimetype lost")
+	}
+}
+
 func TestPartyCalls(t *testing.T) {
 	cases := map[string]string{"DK0BO": "DK0BO", "DB6NL / DB4LL / DC4QD": "DB6NL,DB4LL,DC4QD", "DL0WA + DL6YJB": "DL0WA,DL6YJB", "Rauschen": ""}
 	for in, want := range cases {
