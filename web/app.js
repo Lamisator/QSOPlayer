@@ -776,7 +776,7 @@ function boxCallHTML(c, base, ci, total, segsHTML) {
     <div class="bx-wrap"><div class="bx" id="stage">
       <div class="bx-gl" id="boombox"></div>
       <div class="bx-ui">
-        <a class="bx-icon" style="${bxAt(-0.80, 0.465, -0.70, 0.565)}" href="${base}/chat/${ci}" title="Zum Chat">${ICON.back}</a>
+        <a class="bx-icon" style="${bxAt(-0.80, 0.465, -0.70, 0.565)}" href="${base}/chat/${ci}" title="Zur Chat-Ansicht" aria-label="Zur Chat-Ansicht">${ICON.chat}</a>
         <div class="bx-title" style="${bxAt(-0.54, 0.44, 0.54, 0.59)}"><b id="ctitle"></b><span id="csub"></span></div>
         <button class="bx-icon" id="qsos" style="${bxAt(0.575, 0.465, 0.675, 0.565)}" title="QSO wählen (Q)" aria-label="QSO wählen">${ICON.qsos}</button>
         <button class="bx-icon" id="skin" style="${bxAt(0.70, 0.465, 0.80, 0.565)}" title="Klassische Ansicht">${ICON.phone}</button>
