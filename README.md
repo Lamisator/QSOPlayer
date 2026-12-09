@@ -28,7 +28,7 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
 
 ## Using it
 
-- **Library** – every session with QSO count and audio length; open it as *Anruf* (default) or *Chat*.
+- **Library** – every session with QSO count and audio length; open it in the *Player* (default) or as *Chat*.
 - **Boombox** – opening a session pops up a 3D boombox (`web/boombox.js`, three.js in `web/vendor/`):
   the deck door opens, a cassette with the session's title drops into it from the top (upside down,
   open tape edge up – the heads sit under the keys), PLAY goes down, the reels turn, the popup
@@ -50,8 +50,8 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
   the normal call view.
 - **Chat** – one chat per QSO plus "📌 Alle QSOs". Play single overs, click the waveform to seek,
   "Alle abspielen" plays a chat in order, the search finds calls and words. Hover a bubble and
-  click 📞 to continue from there as a call.
-- **Anruf** – space = play/pause, ←/→ = previous/next over, Esc = hang up (back to the chat at
+  click ▶ to continue from there in the player.
+- **Player** – space = play/pause, ←/→ = previous/next over, Esc = hang up (back to the chat at
   the current over). Click the timeline to jump. Speed 1×–2×; the noise button skips
   transmissions that are only noise. The URL always points at the current over.
 - **One file per session** – the ⬇ button downloads a session as a `.qsop` file (everything in

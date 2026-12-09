@@ -357,8 +357,8 @@ async function renderLibrary() {
   const ext = info.extension || ".qsop";
   const local = !!s0.standalone;
   const intro = local
-    ? `Als Chat lesen oder wie einen Anruf abspielen. <b>Alles läuft in deinem Browser</b>: ${esc(ext)}-Dateien werden nur auf diesem Gerät geöffnet und gespeichert, nichts wird hochgeladen. Eine ${esc(ext)}-Datei hierher ziehen oder öffnen.`
-    : `Als Chat lesen oder wie einen Anruf abspielen.${info.readOnly ? "" : ` Eine <b>${esc(ext)}</b>-Datei hierher ziehen, um sie zu öffnen.`}`;
+    ? `Als Chat lesen oder im Player abspielen. <b>Alles läuft in deinem Browser</b>: ${esc(ext)}-Dateien werden nur auf diesem Gerät geöffnet und gespeichert, nichts wird hochgeladen. Eine ${esc(ext)}-Datei hierher ziehen oder öffnen.`
+    : `Als Chat lesen oder im Player abspielen.${info.readOnly ? "" : ` Eine <b>${esc(ext)}</b>-Datei hierher ziehen, um sie zu öffnen.`}`;
   root.innerHTML = `<div class="app open"><div class="chat" id="libchat"><div class="chat-head">
       <div class="av" style="background-color:var(--accent)"><img src="icon.svg" alt="" width="40" height="40"></div>
       <div class="t"><b>QSOPlayer</b><span>${list.length} Mitschnitt${list.length === 1 ? "" : "e"}${local ? " · im Browser" : info.version ? " · v" + esc(info.version) : ""}</span></div>
@@ -380,7 +380,7 @@ async function renderLibrary() {
                        <button class="iconbtn" data-rm="${esc(s.id)}" title="Aus diesem Browser entfernen">${ICON.trash}</button>`
                     : `<a class="iconbtn" href="api/sessions/${encodeURIComponent(s.id)}/package" download="${esc(s.id + ext)}" title="Als eine ${ext}-Datei herunterladen">${ICON.download}</a>`}
             <a class="pill ghost" href="#/s/${encodeURIComponent(s.id)}/chat/0">${ICON.chat}<span>Chat</span></a>
-            <a class="pill" href="#/s/${encodeURIComponent(s.id)}/call/0">${ICON.phone}<span>Anruf</span></a></div>`}
+            <a class="pill" href="#/s/${encodeURIComponent(s.id)}/call/0">${ICON.play}<span>Player</span></a></div>`}
         </div>`).join("") : `<div class="card"><div class="meta"><b>Noch keine Mitschnitte</b><span>${local ? `Öffne eine ${ext}-Datei oder zieh sie hierher – sie bleibt auf diesem Gerät.` : `Lege Sitzungsordner (mit session.json) oder ${ext}-Dateien in den Bibliotheksordner${info.readOnly ? "" : " oder öffne eine " + ext + "-Datei"}.`}</span></div></div>`}
     </div></div><div class="drop" id="drop" hidden><div>${ICON.open}<b>${ext}-Datei loslassen zum Öffnen</b></div></div></div></div>`;
   $("#theme").onclick = toggleTheme;
@@ -619,7 +619,7 @@ function renderChat(sid, data, ci, focusK) {
       ${c.all ? ALL_AV : avatar(c.lead)}
       <div class="t"><b>${esc(c.title)}</b><span id="sub">${esc(c.all ? `${data.chats.length - 1} QSOs · ${c.msgs.length} Durchgänge` : [c.rig ? rig(c.rig) : "", labels.join(", ")].filter(Boolean).join(" · "))}</span></div>
       ${src && !src.readOnly ? `<button class="iconbtn" id="stations" title="Stationen und ihre Bilder">${ICON.image}</button>` : ""}
-      <a class="pill ghost" href="${base}/call/${ci}" title="Als Anruf abspielen">${ICON.phone}<span>Anruf</span></a>
+      <a class="pill ghost" href="${base}/call/${ci}" title="Im Player abspielen">${ICON.play}<span>Player</span></a>
       <button class="pill" id="pa">${ICON.play}<span>Alle abspielen</span></button>
     </div><div class="msgs" id="msgs"></div>`;
   if ($("#stations")) $("#stations").onclick = () => stationsDialog(src, sid, () => { delete cache[sid]; root.dataset.sid = ""; route(); });
@@ -667,7 +667,7 @@ function renderChat(sid, data, ci, focusK) {
         </div>
         <div class="txt ${m.text ? "" : "unclear"} ${long ? "clamp" : ""}">${m.text ? esc(m.text) : "(kein verständlicher Text)"}${m.uncertain ? '<span class="unsure" title="Transkript unsicher">(?)</span>' : ""}</div>
         ${long ? `<button class="more">Mehr anzeigen</button>` : ""}
-        <div class="ft"><a class="callbtn" href="${base}/call/${ci}/${k}" title="Ab hier als Anruf">📞</a>${esc(m.t)}${out ? " " + ICON.ticks : ""}</div><div class="clear"></div>
+        <div class="ft"><a class="callbtn" href="${base}/call/${ci}/${k}" title="Ab hier im Player">▶&#xFE0E;</a>${esc(m.t)}${out ? " " + ICON.ticks : ""}</div><div class="clear"></div>
       </div></div>`;
   });
   box.innerHTML = h;
@@ -796,7 +796,7 @@ function renderCall(sid, data, ci, startK, opt = {}) {
   const box = !!opt.box;
   const c = data.chats[ci];
   const base = `#/s/${encodeURIComponent(sid)}`;
-  document.title = c.title + " – Anruf";
+  document.title = c.title + " – Player";
   root.dataset.sid = "";
   player.load(c.msgs);
   player.skipNoise = store.get("skipNoise", true);
