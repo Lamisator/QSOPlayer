@@ -34,7 +34,8 @@ Sessions are reloaded when their `session.json` (or package) changes – no rest
   open tape edge up – the heads sit under the keys), PLAY goes down, the reels turn, the popup
   closes and the session opens in the call view (a link without a view opens it too). ⏏
   *Auswerfen* (call view, chat header) goes back to the overview, where the boombox pops up again:
-  ⏏ goes down, the cassette is lifted out, the popup closes. The start page itself shows only the
+  the tape runs for a second, STOP clicks (PLAY pops up), a second of standstill, then ⏏ goes
+  down, the cassette is lifted out and the popup closes. The start page itself shows only the
   cassettes. The model `web/boombox.glb` was made with Meshy and prepared by
   `tools/boombox-split.py` (keys as separate nodes, smaller textures). Without WebGL or with
   *reduce motion* there is no popup.

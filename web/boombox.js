@@ -11,7 +11,7 @@ const DECK = { x: 0, y: -0.144, z: 0.262, w: 0.44, h: 0.276 };      // where the
 const DOOR = { y0: -0.40, y1: 0.075, w: 0.54, z: 0.292 };             // smoked glass, hinged at the bottom
 const KEYS = { xs: [-0.314, -0.187, -0.062, 0.063, 0.189, 0.314], top: 0.426, z: 0.115, press: 0.028 };
 const SYMBOLS = ["●", "▶", "◀◀", "▶▶", "■", "⏏"];
-const PLAY = 1, EJECT = 5;
+const PLAY = 1, STOP = 4, EJECT = 5;
 
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -298,35 +298,41 @@ function putCassette(s, title, sub) {
   return cas;
 }
 
-/* back on the start page after a QSO: the tape still runs, ⏏ goes down, the door opens and the
-   cassette comes out again */
+/* back on the start page after a QSO: the tape still runs for a second, STOP clicks (PLAY pops
+   up), the reels stand still for a second, then ⏏ goes down, the door opens and the cassette comes out */
 function eject(title, sub) {
   const s = st;
   if (!s || !s.door) return Promise.resolve();
   const cas = putCassette(s, title, sub);
   flyPath(cas, 1);
   if (reduced()) { s.door.remove(cas); s.cassette = null; return Promise.resolve(); }
-  const key = s.keys[EJECT];
-  const k = api.slow || 1, T = { run: 700 * k, press: 150 * k, open: 350 * k, out: 750 * k, close: 300 * k };
-  const tPress = T.run, tOpen = tPress + T.press, tOut = tOpen + T.open * 0.6, tClose = tOut + T.out, tEnd = tClose + T.close;
+  const play = s.keys[PLAY], stop = s.keys[STOP], key = s.keys[EJECT];
+  const k = api.slow || 1, T = { run: 1000 * k, press: 150 * k, halt: 1000 * k, open: 350 * k, out: 750 * k, close: 300 * k };
+  const tStop = T.run, tPress = tStop + T.press + T.halt, tOpen = tPress + T.press, tOut = tOpen + T.open * 0.6, tClose = tOut + T.out, tEnd = tClose + T.close;
   const t0 = performance.now();
   let stage = 0;
   s.spin = 1;
-  sfx.motor(T.run / 1000);
+  sfx.motor(T.run / 1000 + 0.1);
   return new Promise(done => {
     const at = (a, b, now) => Math.min(1, Math.max(0, (now - t0 - a) / b));
+    const down = (kk, d) => { if (kk) kk.position.y = (kk.userData.y0 || 0) - KEYS.press * d; };
     s.anim = now => {
+      // STOP goes down and springs back, and releases PLAY
+      const sp = at(tStop, T.press, now), sr = at(tStop + T.press, T.press, now);
+      down(stop, ease(sp) - ease(sr));
+      down(play, 1 - ease(sr));
+      s.spin = 1 - ease(at(tStop, 250 * k, now));
       const p = at(tPress, T.press, now), up = at(tClose, T.close, now);
-      if (key) key.position.y = (key.userData.y0 || 0) - KEYS.press * (ease(p) - ease(up));
-      s.spin = 1 - p;
+      down(key, ease(p) - ease(up));
       s.door.rotation.x = 0.55 * ease(at(tOpen, T.open, now)) * (1 - ease(up));
       const f = ease(at(tOut, T.out, now));
       flyPath(cas, 1 - f);
-      if (stage === 0 && now - t0 >= tPress) { stage = 1; sfx.click(0.6, 1100, 0.07, 90); }
-      if (stage === 1 && now - t0 >= tOpen) { stage = 2; sfx.click(0.3, 2500, 0.04, 200); }
-      if (stage === 2 && now - t0 >= tClose + T.close) { stage = 3; sfx.click(0.45, 1500, 0.06, 110); }
-      if (stage === 3 && now - t0 >= tEnd) {
-        stage = 4; s.anim = null; s.spin = 0;
+      if (stage === 0 && now - t0 >= tStop) { stage = 1; sfx.click(0.55, 1200, 0.06, 100); }
+      if (stage === 1 && now - t0 >= tPress) { stage = 2; sfx.click(0.6, 1100, 0.07, 90); }
+      if (stage === 2 && now - t0 >= tOpen) { stage = 3; sfx.click(0.3, 2500, 0.04, 200); }
+      if (stage === 3 && now - t0 >= tEnd) { stage = 4; sfx.click(0.45, 1500, 0.06, 110); }
+      if (stage === 4) {
+        stage = 5; s.anim = null; s.spin = 0;
         s.door.remove(cas); s.cassette = null;
         done();
       }
@@ -363,5 +369,5 @@ function insertAndPlay(title, sub) {
 
 // slow: animation time factor; state(): what is in the deck (both for tests)
 const api = window.Boombox = { mount, unmount, insertAndPlay, eject, preload: () => webglOK() && loadModel().catch(() => {}), slow: 1,
-  state: () => st && { cassette: !!st.cassette, door: +(st.door ? st.door.rotation.x : 0).toFixed(2), spin: +st.spin.toFixed(2) } };
+  state: () => st && { cassette: !!st.cassette, keys: st.keys.map(k => k ? +((k.userData.y0 || 0) - k.position.y).toFixed(3) : 0), door: +(st.door ? st.door.rotation.x : 0).toFixed(2), spin: +st.spin.toFixed(2) } };
 document.dispatchEvent(new Event("boombox"));

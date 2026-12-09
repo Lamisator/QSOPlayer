@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-var version = "0.11.0"
+var version = "0.11.1"
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `QSOPlayer %s – QSO-Mitschnitte als Chat oder Anruf abspielen
