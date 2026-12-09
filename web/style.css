@@ -254,3 +254,103 @@ button.iconbtn{font:inherit}
 .call-top .pill.eject{background:#ffffff1f;color:#fff;backdrop-filter:blur(6px)}
 .call-top .pill.eject:hover{background:#ffffff33}
 @media (max-width:420px){.call-top .pill.eject span{display:none}}
+
+/* ---------- call view: the boombox (callSkin "box") ---------- */
+.bx-wrap{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;margin:max(6px,env(safe-area-inset-top)) 8px 0;container-type:size}
+.bx{position:relative;flex:none;aspect-ratio:1.4058;width:min(100cqw,140.58cqh);container-type:inline-size}
+.bx-gl{position:absolute;inset:0}
+.bx-gl canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.bx-ui{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .5s}
+.bx-ui>*{position:absolute}
+.bx-below{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 16px max(12px,env(safe-area-inset-bottom));opacity:0;transition:opacity .5s}
+.call.box.ready .bx-ui,.call.box.ready .bx-below{opacity:1;pointer-events:auto}
+.call.box.ejecting .bx-ui,.call.box.ejecting .bx-below{opacity:0;pointer-events:none;transition:opacity .25s}
+.bx-below .caption{min-height:64px;max-height:18vh}
+.bx-below .strip{padding:2px 0 0;gap:12px}
+.bx-below .strip .p{width:52px}
+.bx-below .strip .p .av{width:32px;height:32px;font-size:10px}
+
+.bx-title{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;min-width:0}
+.bx-title b{font-size:1.9cqw;font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bx-title span{font-size:1.3cqw;color:#9fb1b8;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bx-icon{display:grid;place-items:center;border:0;border-radius:50%;background:#ffffff14;color:#cfd8dc;cursor:pointer;padding:0}
+.bx-icon:hover{background:#ffffff2a}
+.bx-icon svg{width:55%;height:55%}
+
+/* the transport keys: labels on the key fronts, they go down with the 3D key */
+.bx-key{border:0;background:none;padding:0 0 .75cqw;display:flex;align-items:flex-end;justify-content:center;cursor:pointer;
+  font:700 1.25cqw/1 "Segoe UI Symbol","DejaVu Sans",Arial,sans-serif;color:#2b2e33;transition:transform .15s,color .15s}
+.bx-key:hover{color:#000}
+.bx-key.k0{color:#d8321f}
+.bx-key.k1{color:#0a8f3c}
+.bx-key.down{transform:translateY(1.44cqw)}
+.bx-key:focus-visible,.bx-knob:focus-visible,.bx-icon:focus-visible,.bx-deck:focus-visible{outline:2px solid #06cf9c;outline-offset:2px}
+
+/* the tuning dial: QSO details, the needle stands at the frequency */
+.bx-dial{overflow:hidden;border-radius:.4cqw;padding:0 1.6cqw 1cqw;display:flex;flex-direction:column;justify-content:center;gap:.1cqw;line-height:1.15;
+  background:linear-gradient(#1d1207,#0d0804);box-shadow:inset 0 0 1.2cqw #000,inset 0 0 0 .15cqw #3a2a18;
+  color:#ffb347;text-shadow:0 0 .6cqw #ff9a2a77;font-variant-numeric:tabular-nums}
+.bx-dial .scale{position:absolute;left:0;right:0;bottom:0;height:13%;border-top:.1cqw solid #ffb34755;
+  background:repeating-linear-gradient(90deg,#ffb34777 0 .12cqw,transparent .12cqw 1.4cqw)}
+.bx-dial .needle{position:absolute;top:8%;bottom:4%;width:.25cqw;margin-left:-.12cqw;background:#ff3b2f;box-shadow:0 0 .6cqw #ff3b2f;transition:left .8s}
+.bx-dial>div:not(.scale):not(.needle){position:relative;display:flex;align-items:baseline;gap:.8cqw;min-width:0;white-space:nowrap}
+.bx-dial .l1{font-size:1.3cqw}
+.bx-dial .l1 .clock{margin-left:auto;opacity:.8}
+.bx-dial .dir{font-size:.95cqw;font-weight:700;padding:.1cqw .5cqw;border-radius:.3cqw;background:#ffffff1f;text-shadow:none}
+.bx-dial .dir:empty{display:none}
+.bx-dial .dir.tx{background:#ea0038;color:#fff}
+.bx-dial .dir.rx{background:#06cf9c;color:#0b141a}
+.bx-dial .l2 b{font-size:2.2cqw;font-weight:700;color:#ffd9a0;letter-spacing:.1cqw}
+.bx-dial .l2 span{font-size:1.25cqw;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bx-dial .l3{font-size:1.1cqw}
+.bx-dial .state{height:auto;font-size:inherit;text-align:left;color:#ffcf7a}
+.bx-dial .state.paused{color:#b08850}
+
+/* the cassette window: the picture of the station that speaks */
+.bx-deck{overflow:hidden;border-radius:.5cqw;background:#000;cursor:pointer;transition:box-shadow .3s}
+.bx.speaking .bx-deck{box-shadow:0 0 1.6cqw var(--ring,#06cf9c),0 0 0 .2cqw var(--ring,#06cf9c)}
+.bx-deck .ring{display:none}
+.bx-deck #bigav{position:absolute;inset:0}
+.bx-deck #bigav .av{width:100%;height:100%;border-radius:0;font-size:7cqw}
+.bx-deck .glass{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(125deg,#ffffff30 0%,#ffffff0c 35%,transparent 36%,transparent 75%,#ffffff12 100%)}
+
+/* tape counter under the deck, speed and noise on the tweeters, the QSO on the bottom strip */
+.bx-lcd{display:flex;align-items:center;justify-content:center;gap:.6cqw;border-radius:.4cqw;background:#0b1710;color:#7dffb0;
+  font:600 1.5cqw ui-monospace,Menlo,Consolas,monospace;text-shadow:0 0 .5cqw #3dff8a88;box-shadow:inset 0 0 .6cqw #000;font-variant-numeric:tabular-nums}
+.bx-lcd span+span{opacity:.6}
+.bx-knob{border:0;border-radius:1cqw;background:#0d0f12d0;color:#e9edef;font:600 1.5cqw/1 system-ui,sans-serif;display:grid;place-items:center;cursor:pointer;
+  box-shadow:inset 0 0 0 .15cqw #ffffff30;padding:0}
+.bx-knob:hover{background:#000}
+.bx-knob svg{width:2.4cqw;height:2.4cqw}
+.bx-knob.toggle.on{color:#06cf9c;box-shadow:inset 0 0 0 .2cqw #06cf9c}
+.bx-ui .timeline{margin:0;height:auto;padding:0 .6cqw;gap:0;overflow:hidden;border-radius:.5cqw;background:#15171be0;box-shadow:inset 0 0 .4cqw #000}
+.bx-ui .timeline i{height:35%;min-width:0;border-radius:0}
+.bx-ui .timeline i.cur{height:75%}
+.bx-ui .timeline .head{top:8%;bottom:8%}
+/* phones upright: the boombox is narrow, so the dial shows only frequency and call, and labels are bigger */
+@media (orientation:portrait){
+  .call.box{justify-content:center}
+  .bx-wrap{flex:0 0 auto;container-type:normal}
+  .bx{width:100%}
+  .bx-below{flex:0 1 auto;min-height:0}
+  .bx-below .caption{max-height:none;flex:0 1 auto}
+  .bx-dial{padding-bottom:.8cqw}
+  .bx-dial .l1{font-size:1.9cqw}
+  .bx-dial .l1 .clock,.bx-dial .l2 span,.bx-dial .l3{display:none}
+  .bx-dial .dir{font-size:1.5cqw}
+  .bx-dial .l2 b{font-size:3.2cqw}
+  .bx-title b{font-size:3cqw}
+  .bx-title span{display:none}
+  .bx-key{font-size:2cqw;padding-bottom:.5cqw}
+  .bx-knob{font-size:2.6cqw}
+  .bx-knob svg{width:3.2cqw;height:3.2cqw}
+  .bx-lcd{font-size:2.4cqw}
+}
+/* phones held sideways: transcript beside the boombox */
+@media (orientation:landscape) and (max-height:520px){
+  .call.box{flex-direction:row;align-items:stretch}
+  .bx-wrap{margin:6px 0 6px max(6px,env(safe-area-inset-left))}
+  .bx-below{width:min(36%,340px);justify-content:center;padding:8px max(10px,env(safe-area-inset-right)) 8px 10px}
+  .bx-below .caption{max-height:58vh;font-size:15px;padding:8px 12px}
+}

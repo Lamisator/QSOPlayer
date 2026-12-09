@@ -11,7 +11,10 @@ const DECK = { x: 0, y: -0.144, z: 0.262, w: 0.44, h: 0.276 };      // where the
 const DOOR = { y0: -0.40, y1: 0.075, w: 0.54, z: 0.292 };             // smoked glass, hinged at the bottom
 const KEYS = { xs: [-0.314, -0.187, -0.062, 0.063, 0.189, 0.314], top: 0.426, z: 0.115, press: 0.028 };
 const SYMBOLS = ["●", "▶", "◀◀", "▶▶", "■", "⏏"];
+// the boombox view of the call: straight from the front, this part of the model fills the canvas
+const FRAME = { x0: -0.97, x1: 0.97, y0: -0.69, y1: 0.69, front: 0.283 };
 const PLAY = 1, STOP = 4, EJECT = 5;
+const CONE = { scale: 0.05, push: 0.006 }; // speaker cones at full level
 
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -169,12 +172,36 @@ function loadModel() {
   return modelPromise;
 }
 
+/* e = s.box: 0 = seen from slightly above (popup), 1 = straight from the front with almost no
+   perspective, FRAME filling the canvas (the boombox view of the call) */
+function placeCamera(s) {
+  const { camera, el } = s, e = s.box;
+  camera.aspect = (el.clientWidth || 1) / (el.clientHeight || 1);
+  s.renderer.setSize(el.clientWidth || 1, el.clientHeight || 1, false);
+  camera.fov = 30 * Math.pow(1.2 / 30, e);
+  const need0 = Math.max(1.55 / 2, 2.15 / 2 / camera.aspect);
+  const need1 = Math.max((FRAME.y1 - FRAME.y0) / 2, (FRAME.x1 - FRAME.x0) / 2 / camera.aspect);
+  const need = need0 + (need1 - need0) * e;
+  const dist = need / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) + 0.3 + (FRAME.front - 0.3) * e;
+  const ty = -0.02 * (1 - e) + (FRAME.y0 + FRAME.y1) / 2 * e;
+  camera.position.set(0, ty + dist * 0.36 * (1 - e), dist);
+  camera.lookAt(0, ty, 0);
+  camera.near = Math.max(0.05, dist - 4);
+  camera.far = dist + 6;
+  camera.updateProjectionMatrix();
+}
+
+function pressKey(k, d) {
+  k.userData.d = d;
+  k.position.y = (k.userData.y0 || 0) - KEYS.press * d;
+}
+
 function webglOK() {
   try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; }
 }
 
 /* resolves true once the boombox stands in el, false without WebGL or model */
-async function mount(el) {
+async function mount(el, opts = {}) {
   unmount();
   if (!webglOK()) return false;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -204,19 +231,9 @@ async function mount(el) {
   }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = -0.665; rig.add(shadow);
 
-  const s = st = { el, renderer, scene, camera, rig, raf: 0, keys: [], anim: null, alive: true, spin: 0 };
+  const s = st = { el, renderer, scene, camera, rig, raf: 0, keys: [], keyTo: [0, 0, 0, 0, 0, 0], cones: [], anim: null, alive: true, spin: 0, box: 0, level: 0, lv: 0 };
 
-  function resize() {
-    const w = el.clientWidth || 1, h = el.clientHeight || 1;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    // keep the whole boombox (1.9 × 1.34, plus room for the cassette coming in) in view
-    const vfov = THREE.MathUtils.degToRad(camera.fov), need = Math.max(1.55 / 2, 2.15 / 2 / camera.aspect);
-    const dist = need / Math.tan(vfov / 2) + 0.3;
-    camera.position.set(0, dist * 0.36, dist);
-    camera.lookAt(0, -0.02, 0);
-    camera.updateProjectionMatrix();
-  }
+  const resize = () => placeCamera(s);
   s.ro = new ResizeObserver(resize); s.ro.observe(el); resize();
 
   let last = performance.now();
@@ -224,7 +241,10 @@ async function mount(el) {
     if (!s.alive) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (s.anim) s.anim(now);
+    else s.keys.forEach((k, i) => k && pressKey(k, (k.userData.d || 0) + (s.keyTo[i] - (k.userData.d || 0)) * Math.min(1, dt * 22)));
     if (s.cassette) for (const r of s.cassette.reels) r.rotation.z -= s.spin * dt * 9;
+    s.lv += (s.level - s.lv) * Math.min(1, dt * 25);
+    for (const c of s.cones) { c.scale.setScalar(1 + s.lv * CONE.scale); c.position.z = s.lv * CONE.push; }
     renderer.render(scene, camera);
     s.raf = requestAnimationFrame(frame);
   }
@@ -237,6 +257,8 @@ async function mount(el) {
   model.traverse(o => {
     const k = /^key(\d)$/.exec(o.name);
     if (k) s.keys[+k[1]] = o;
+    const c = /^cone(\d)$/.exec(o.name);
+    if (c) s.cones[+c[1]] = o;
   });
   rig.add(model);
   // symbols on the front end of each key
@@ -264,6 +286,7 @@ async function mount(el) {
   }
   rig.add(door);
   s.door = door;
+  if (opts.box) { s.box = 1; placeCamera(s); }
   el.classList.add("ready");
   return true;
 }
@@ -298,41 +321,42 @@ function putCassette(s, title, sub) {
   return cas;
 }
 
-/* back on the start page after a QSO: the tape still runs for a second, STOP clicks (PLAY pops
-   up), the reels stand still for a second, then ⏏ goes down, the door opens and the cassette comes out */
-function eject(title, sub) {
+/* the cassette comes out: if the tape runs (running, the default), it runs for a second more, STOP
+   clicks (PLAY pops up) and the reels stand still for a second; then ⏏ goes down, the door opens
+   and the cassette comes out. Uses the cassette in the deck, or puts one there first. */
+function eject(title, sub, opts = {}) {
   const s = st;
   if (!s || !s.door) return Promise.resolve();
-  const cas = putCassette(s, title, sub);
+  const cas = s.cassette || putCassette(s, title, sub);
   flyPath(cas, 1);
   if (reduced()) { s.door.remove(cas); s.cassette = null; return Promise.resolve(); }
+  const run = opts.running !== false;
   const play = s.keys[PLAY], stop = s.keys[STOP], key = s.keys[EJECT];
-  const k = api.slow || 1, T = { run: 1000 * k, press: 150 * k, halt: 1000 * k, open: 350 * k, out: 750 * k, close: 300 * k };
-  const tStop = T.run, tPress = tStop + T.press + T.halt, tOpen = tPress + T.press, tOut = tOpen + T.open * 0.6, tClose = tOut + T.out, tEnd = tClose + T.close;
+  const p0 = play ? play.userData.d || 0 : 0;
+  const k = api.slow || 1, T = { run: (run ? 1000 : 0) * k, stop: (run ? 150 : 0) * k, halt: (run ? 1000 : 250) * k, press: 150 * k, open: 350 * k, out: 750 * k, close: 300 * k };
+  const tStop = T.run, tPress = tStop + 2 * T.stop + T.halt, tOpen = tPress + T.press, tOut = tOpen + T.open * 0.6, tClose = tOut + T.out, tEnd = tClose + T.close;
   const t0 = performance.now();
   let stage = 0;
-  s.spin = 1;
-  sfx.motor(T.run / 1000 + 0.1);
+  s.spin = run ? 1 : 0;
+  if (run) { if (play) pressKey(play, 1); sfx.motor(T.run / 1000 + 0.1); }
   return new Promise(done => {
-    const at = (a, b, now) => Math.min(1, Math.max(0, (now - t0 - a) / b));
-    const down = (kk, d) => { if (kk) kk.position.y = (kk.userData.y0 || 0) - KEYS.press * d; };
+    const at = (a, b, now) => b ? Math.min(1, Math.max(0, (now - t0 - a) / b)) : (now - t0 >= a ? 1 : 0);
+    const down = (kk, d) => kk && pressKey(kk, d);
     s.anim = now => {
       // STOP goes down and springs back, and releases PLAY
-      const sp = at(tStop, T.press, now), sr = at(tStop + T.press, T.press, now);
-      down(stop, ease(sp) - ease(sr));
-      down(play, 1 - ease(sr));
-      s.spin = 1 - ease(at(tStop, 250 * k, now));
+      const sp = at(tStop, T.stop, now), sr = at(tStop + T.stop, T.stop, now);
+      if (run) { down(stop, ease(sp) - ease(sr)); down(play, 1 - ease(sr)); s.spin = 1 - ease(at(tStop, 250 * k, now)); }
+      else down(play, p0 * (1 - ease(at(0, T.press, now))));
       const p = at(tPress, T.press, now), up = at(tClose, T.close, now);
       down(key, ease(p) - ease(up));
       s.door.rotation.x = 0.55 * ease(at(tOpen, T.open, now)) * (1 - ease(up));
-      const f = ease(at(tOut, T.out, now));
-      flyPath(cas, 1 - f);
-      if (stage === 0 && now - t0 >= tStop) { stage = 1; sfx.click(0.55, 1200, 0.06, 100); }
+      flyPath(cas, 1 - ease(at(tOut, T.out, now)));
+      if (stage === 0 && now - t0 >= tStop) { stage = 1; if (run) sfx.click(0.55, 1200, 0.06, 100); }
       if (stage === 1 && now - t0 >= tPress) { stage = 2; sfx.click(0.6, 1100, 0.07, 90); }
       if (stage === 2 && now - t0 >= tOpen) { stage = 3; sfx.click(0.3, 2500, 0.04, 200); }
       if (stage === 3 && now - t0 >= tEnd) { stage = 4; sfx.click(0.45, 1500, 0.06, 110); }
       if (stage === 4) {
-        stage = 5; s.anim = null; s.spin = 0;
+        stage = 5; s.anim = null; s.spin = 0; s.keyTo = [0, 0, 0, 0, 0, 0];
         s.door.remove(cas); s.cassette = null;
         done();
       }
@@ -355,19 +379,59 @@ function insertAndPlay(title, sub) {
     s.anim = now => {
       const open = ease(at(tOpen, T.open, now)) * (1 - ease(at(tClose, T.close, now)));
       s.door.rotation.x = open * 0.55;
-      const f = ease(at(tFly, T.fly, now));
-      flyPath(cas, f);
-      if (play) play.position.y = (play.userData.y0 || 0) - KEYS.press * ease(at(tPress, T.press, now));
+      flyPath(cas, ease(at(tFly, T.fly, now)));
+      if (play) pressKey(play, ease(at(tPress, T.press, now)));
       s.spin = ease(at(tRun, 300, now));
       if (stage === 0 && now - t0 >= tOpen) { stage = 1; sfx.click(0.25, 2500, 0.04, 200); }
       if (stage === 1 && now - t0 >= tClose + T.close) { stage = 2; sfx.click(0.45, 1500, 0.06, 110); }
       if (stage === 2 && now - t0 >= tPress + T.press) { stage = 3; sfx.click(0.6, 1100, 0.07, 90); sfx.motor(T.run / 1000 + 0.3); }
-      if (stage === 3 && now - t0 >= tEnd) { stage = 4; s.anim = null; done(); }
+      if (stage === 3 && now - t0 >= tEnd) { stage = 4; s.anim = null; s.keyTo[PLAY] = 1; done(); }
     };
   });
 }
 
+/* the boombox stands up: from the popup view to straight from the front, FRAME filling the canvas */
+function toBox(ms = 900) {
+  const s = st;
+  if (!s) return Promise.resolve();
+  if (!ms || reduced()) { s.box = 1; placeCamera(s); return Promise.resolve(); }
+  const t0 = performance.now(), d = ms * (api.slow || 1);
+  return new Promise(done => {
+    s.anim = now => {
+      s.box = ease(Math.min(1, (now - t0) / d));
+      placeCamera(s);
+      if (s.box >= 1) { s.anim = null; done(); }
+    };
+  });
+}
+
+/* a cassette sits in the deck already (the boombox view opened without the insert sequence) */
+function setDeck(title, sub, playing) {
+  const s = st;
+  if (!s || !s.door) return;
+  flyPath(putCassette(s, title, sub), 1);
+  setPlaying(playing);
+  if (s.keys[PLAY]) pressKey(s.keys[PLAY], s.keyTo[PLAY]);
+}
+
+/* PLAY latched down and the reels turning while the tape plays */
+function setPlaying(on) {
+  if (!st) return;
+  st.keyTo[PLAY] = on ? 1 : 0;
+  st.spin = on ? 1 : 0;
+}
+
+/* a key that goes down and springs back, with its click */
+function tapKey(i) {
+  const s = st;
+  if (!s) return;
+  s.keyTo[i] = 1;
+  sfx.click(0.5, 1200, 0.06, 100);
+  setTimeout(() => { if (st === s && !(i === PLAY && s.spin)) s.keyTo[i] = 0; }, 170);
+}
+
 // slow: animation time factor; state(): what is in the deck (both for tests)
-const api = window.Boombox = { mount, unmount, insertAndPlay, eject, preload: () => webglOK() && loadModel().catch(() => {}), slow: 1,
-  state: () => st && { cassette: !!st.cassette, keys: st.keys.map(k => k ? +((k.userData.y0 || 0) - k.position.y).toFixed(3) : 0), door: +(st.door ? st.door.rotation.x : 0).toFixed(2), spin: +st.spin.toFixed(2) } };
+const api = window.Boombox = { ok: webglOK, mount, unmount, insertAndPlay, eject, toBox, setDeck, setPlaying, tapKey, FRAME, KEYS: KEYS.xs,
+  level: v => { if (st) st.level = v; }, click: () => sfx.click(0.5, 1200, 0.06, 100), preload: () => webglOK() && loadModel().catch(() => {}), slow: 1,
+  state: () => st && { box: +st.box.toFixed(2), cassette: !!st.cassette, keys: st.keys.map(k => k ? +((k.userData.y0 || 0) - k.position.y).toFixed(3) : 0), door: +(st.door ? st.door.rotation.x : 0).toFixed(2), spin: +st.spin.toFixed(2) } };
 document.dispatchEvent(new Event("boombox"));

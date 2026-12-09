@@ -27,6 +27,7 @@ const ICON = {
   qrz: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6m-3-3h6"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   eject: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5 4.8 13a1 1 0 0 0 .76 1.65h12.88A1 1 0 0 0 19.2 13Z"/><rect x="4.5" y="16.5" width="15" height="3" rx="1"/></svg>',
+  boombox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 8V5h10v3"/><rect x="2.5" y="8" width="19" height="12" rx="2"/><circle cx="7.5" cy="14.5" r="2.6"/><circle cx="16.5" cy="14.5" r="2.6"/><path d="M10.5 11h3"/></svg>',
   noise: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2l2-5 3 11 3-14 3 12 2-4h3"/></svg>',
 };
 
@@ -282,9 +283,14 @@ async function route() {
       if (!cache[parts[1]]) root.innerHTML = `<div class="app"><div class="empty"><div><b>${esc(parts[1])}</b><br><span id="loading">Lade …</span></div></div></div>`;
       const data = await getSession(parts[1]);
       const mode = parts[2] || "call";
-      tape = { title: data.s.title, sub: tapeLabel(data.s.date, data.s.qsos.length, data.s.transmissions.reduce((a, t) => a + (t.duration || 0), 0)) };
+      const fresh = !tape || tape.sid !== parts[1]; // no cassette of this QSO in the deck yet
+      tape = { sid: parts[1], title: data.s.title, sub: tapeLabel(data.s.date, data.s.qsos.length, data.s.transmissions.reduce((a, t) => a + (t.duration || 0), 0)) };
       const ci = Math.min(Math.max(+parts[3] || 0, 0), data.chats.length - 1);
-      if (mode === "call") renderCall(parts[1], data, ci, parts[4] !== undefined ? +parts[4] : null);
+      if (mode === "call") {
+        let box = store.get("callSkin", "classic") === "box";
+        if (box) box = (await boomboxReady()) && Boombox.ok();
+        renderCall(parts[1], data, ci, parts[4] !== undefined ? +parts[4] : null, { box, fresh });
+      }
       else renderChat(parts[1], data, ci, parts[4] !== undefined ? +parts[4] : null);
     } else {
       await renderLibrary();
@@ -299,6 +305,10 @@ async function route() {
    arrive after this script) */
 let tape = null; // the cassette in the deck: the QSO that is open, ejected when going back to the start page
 const tapeLabel = (date, qsos, dur) => [date, qsos ? qsos + " QSOs" : "", dur ? fmt(dur) : ""].filter(Boolean).join(" · ");
+const boomboxReady = () => window.Boombox ? Promise.resolve(true) : new Promise(r => {
+  document.addEventListener("boombox", () => r(true), { once: true });
+  setTimeout(() => r(!!window.Boombox), 8000);
+});
 function closeBoombox() {
   if (window.Boombox) Boombox.unmount();
   document.querySelectorAll(".boompop").forEach(p => p.remove());
@@ -380,6 +390,7 @@ async function renderLibrary() {
   // a QSO is opened: the boombox pops up, its cassette goes in, PLAY is pressed, then the QSO opens
   const playTape = async (id, href) => {
     if (busy) return;
+    if (/\/call\//.test(href) && store.get("callSkin", "classic") === "box") { go(href); return; }
     busy = true;
     const s = list.find(x => x.id === id) || (await s0.list().catch(() => [])).find(x => x.id === id) || { title: id };
     try { await boomboxPopup(() => Boombox.insertAndPlay(s.title, tapeLabel(s.date, s.qsos, s.duration))); }
@@ -742,7 +753,47 @@ function renderChat(sid, data, ci, focusK) {
 }
 
 /* ---------- call view ---------- */
-function renderCall(sid, data, ci, startK) {
+/* overlay boxes on the upright boombox, in model units (Boombox.FRAME fills the .bx element) */
+function bxAt(x0, y0, x1, y1) {
+  const F = Boombox.FRAME, w = F.x1 - F.x0, h = F.y1 - F.y0, pc = v => (v * 100).toFixed(3) + "%";
+  return `left:${pc((x0 - F.x0) / w)};top:${pc((F.y1 - y1) / h)};width:${pc((x1 - x0) / w)};height:${pc((y1 - y0) / h)}`;
+}
+function boxCallHTML(c, base, ci, total, segsHTML) {
+  const keys = [["tochat", "●", "Chat-Ansicht"], ["play", "▶", "Abspielen/Pause (Leertaste)"], ["prev", "◀◀", "Vorheriger Durchgang (←)"],
+    ["next", "▶▶", "Nächster Durchgang (→)"], ["stop", "■", "Stopp"], ["hang", "⏏", "Kassette auswerfen – zurück zur Übersicht (Esc)"]];
+  return `<div class="call box" id="call">
+    <div class="bg" id="bg"></div>
+    <div class="bx-wrap"><div class="bx" id="stage">
+      <div class="bx-gl" id="boombox"></div>
+      <div class="bx-ui">
+        <a class="bx-icon" style="${bxAt(-0.80, 0.465, -0.70, 0.565)}" href="${base}/chat/${ci}" title="Zum Chat">${ICON.back}</a>
+        <div class="bx-title" style="${bxAt(-0.62, 0.44, 0.62, 0.59)}"><b id="ctitle"></b><span id="csub"></span></div>
+        <button class="bx-icon" id="skin" style="${bxAt(0.70, 0.465, 0.80, 0.565)}" title="Klassische Ansicht">${ICON.phone}</button>
+        ${keys.map(([id, sym, tip], i) => `<button class="bx-key k${i}" id="${id}" style="${bxAt(Boombox.KEYS[i] - 0.06, 0.373, Boombox.KEYS[i] + 0.06, 0.47)}" title="${tip}" aria-label="${tip}">${sym}</button>`).join("")}
+        <button class="bx-knob" id="rate" style="${bxAt(-0.815, 0.195, -0.68, 0.267)}" title="Geschwindigkeit"></button>
+        <button class="bx-knob toggle" id="noise" style="${bxAt(0.68, 0.195, 0.815, 0.267)}" title="Rauschen überspringen">${ICON.noise}</button>
+        <div class="bx-dial" style="${bxAt(-0.352, 0.15, 0.352, 0.287)}">
+          <div class="scale"></div><div class="needle" id="needle"></div>
+          <div class="l1"><span id="rig"></span><span class="dir" id="dir"></span><span class="clock" id="clock"></span></div>
+          <div class="l2"><b id="wname"></b><span id="wmeta"></span></div>
+          <div class="l3"><span class="state" id="state"></span></div>
+        </div>
+        <div class="bx-deck" id="big" style="${bxAt(-0.256, -0.384, 0.256, 0.058)}" title="Abspielen/Pause"><div class="ring" id="r1"></div><div class="ring r2" id="r2"></div><div id="bigav"></div><i class="glass"></i></div>
+        <div class="bx-lcd" style="${bxAt(-0.25, -0.505, 0.25, -0.428)}"><span id="elapsed">0:00</span><span>/ ${fmt(total)}</span></div>
+        <div class="timeline" id="tl" style="${bxAt(-0.86, -0.604, 0.86, -0.548)}">${segsHTML}<div class="head" id="tlhead"></div></div>
+      </div>
+    </div></div>
+    <div class="bx-below">
+      <div class="caption" id="cap" aria-live="polite"></div>
+      <div class="cap-meta" id="capmeta"></div>
+      <div class="strip" id="strip"></div>
+    </div>
+  </div>`;
+}
+
+/* opt.box: the boombox look (store callSkin); opt.fresh: the cassette still has to go into the deck */
+function renderCall(sid, data, ci, startK, opt = {}) {
+  const box = !!opt.box;
   const c = data.chats[ci];
   const base = `#/s/${encodeURIComponent(sid)}`;
   document.title = c.title + " – Anruf";
@@ -755,12 +806,14 @@ function renderCall(sid, data, ci, startK) {
   const offsets = []; c.msgs.reduce((s, m, i) => (offsets[i] = s, s + m.dur), 0);
   const rates = [1, 1.25, 1.5, 2];
 
-  root.innerHTML = `<div class="call" id="call">
+  const segsHTML = c.msgs.map((m, i) => `<i data-i="${i}" style="flex:${Math.max(m.dur, .3)} 1 0;background:${esc(m.noise ? "#55646c" : m.party.color)}" title="${esc(m.t + " · " + partyLabel(m.party))}"></i>`).join("");
+  root.innerHTML = box ? boxCallHTML(c, base, ci, total, segsHTML) : `<div class="call" id="call">
     <div class="bg" id="bg"></div>
     <div class="call-top">
       <a class="iconbtn" href="${base}/chat/${ci}" title="Zum Chat">${ICON.back}</a>
       <div class="t"><b id="ctitle"></b><span id="csub"></span></div>
       <button class="iconbtn" id="theme" title="Hell/Dunkel" hidden>${ICON.moon}</button>
+      <button class="iconbtn" id="skin" title="Boombox-Ansicht">${ICON.boombox}</button>
       <a class="pill eject" href="#/" title="Kassette auswerfen – zurück zur Übersicht">${ICON.eject}<span>Auswerfen</span></a>
     </div>
     <div class="enc" id="rigline">📻 <span id="rig"></span><span class="dir" id="dir"></span></div>
@@ -772,7 +825,7 @@ function renderCall(sid, data, ci, startK) {
       <div class="cap-meta" id="capmeta"></div>
     </div>
     <div class="strip" id="strip"></div>
-    <div class="timeline" id="tl">${c.msgs.map((m, i) => `<i data-i="${i}" style="flex:${Math.max(m.dur, .3)} 1 0;background:${esc(m.noise ? "#55646c" : m.party.color)}" title="${esc(m.t + " · " + partyLabel(m.party))}"></i>`).join("")}<div class="head" id="tlhead"></div></div>
+    <div class="timeline" id="tl">${segsHTML}<div class="head" id="tlhead"></div></div>
     <div class="tlmeta"><span id="elapsed">0:00</span><span id="clock"></span><span>${fmt(total)}</span></div>
     <div class="controls">
       <button class="cbtn small" id="rate" data-tip="Geschwindigkeit"></button>
@@ -799,6 +852,35 @@ function renderCall(sid, data, ci, startK) {
   el("next").onclick = () => step(1);
   el("hang").onclick = () => { player.stop(); go(`${base}/chat/${ci}${cur >= 0 ? "/" + cur : ""}`); };
   el("tochat").onclick = e => { e.preventDefault(); player.stop(); go(`${base}/chat/${ci}${cur >= 0 ? "/" + cur : ""}`); };
+  el("skin").onclick = () => { store.set("callSkin", box ? "classic" : "box"); route(); };
+  let ready = !box, ejecting = false;
+  if (box) {
+    // the keys of the boombox: they go down (the 3D key and its label), PLAY stays down while the tape runs
+    const tap = (id, i, f) => {
+      const b = el(id), h = b.onclick;
+      b.onclick = e => {
+        if (!ready || ejecting) return;
+        if (i !== 1) { b.classList.add("down"); setTimeout(() => b.classList.remove("down"), 170); }
+        Boombox.tapKey(i);
+        (f || h)(e);
+      };
+    };
+    tap("tochat", 0); tap("play", 1); tap("prev", 2); tap("next", 3);
+    tap("stop", 4, () => { if (player.playing()) player.audio.pause(); });
+    el("big").onclick = () => el("play").click();
+    el("hang").onclick = async () => {
+      if (!ready || ejecting) return;
+      ejecting = true;
+      const running = player.playing();
+      el("call").classList.add("ejecting");
+      // the tape runs on until STOP clicks (a second), then the cassette comes out
+      if (running) setTimeout(() => player.audio.pause(), 1000 * (Boombox.slow || 1)); else player.audio.pause();
+      await Boombox.eject(tape ? tape.title : c.title, tape ? tape.sub : "", { running });
+      if (view !== thisView) return;
+      tape = null;
+      go("#/");
+    };
+  }
   el("tl").onclick = e => {
     const r = el("tl").getBoundingClientRect();
     const t = (e.clientX - r.left) / r.width * total;
@@ -862,6 +944,11 @@ function renderCall(sid, data, ci, startK) {
     el("capmeta").textContent = `${m.t} · Durchgang ${k + 1} von ${c.msgs.length}`;
     const r = m.freq || m.mode ? m : (c.rig || mainRig([], data.s.qsos[m.qso]));
     el("rig").textContent = r ? rig(r, true) : "Frequenz unbekannt";
+    if (box) {
+      // the dial needle stands at the frequency within its band
+      const b = r && BANDS.find(([lo, hi]) => r.freq >= lo && r.freq <= hi);
+      el("needle").style.left = (b ? 4 + 92 * (r.freq - b[0]) / (b[1] - b[0]) : 50) + "%";
+    }
     el("dir").textContent = m.dir ? (m.dir === "tx" ? "TX" : "RX") : "";
     el("dir").className = "dir " + m.dir;
     el("clock").textContent = m.t;
@@ -893,7 +980,8 @@ function renderCall(sid, data, ci, startK) {
     if (type === "blocked") { el("state").textContent = "Bereit – ▶ drücken"; el("state").className = "state paused"; }
     if (player.idx >= 0 && player.idx !== cur) show(player.idx);
     const on = player.playing();
-    el("play").innerHTML = on ? ICON.pause : ICON.play;
+    if (box) { Boombox.setPlaying(on); el("play").classList.toggle("down", on); }
+    else el("play").innerHTML = on ? ICON.pause : ICON.play;
     el("stage").classList.toggle("speaking", on);
     if (type === "change") {
       el("state").className = "state" + (on ? "" : " paused");
@@ -916,6 +1004,7 @@ function renderCall(sid, data, ci, startK) {
     el("r1").style.transform = `scale(${1 + smooth * .35})`;
     el("r2").style.transform = `scale(${1 + smooth * .7})`;
     el("r2").style.opacity = player.playing() ? String(.15 + smooth * .5) : "0";
+    if (box) Boombox.level(player.playing() ? smooth : 0);
     raf = requestAnimationFrame(tick);
   }
   raf = requestAnimationFrame(tick);
@@ -923,16 +1012,32 @@ function renderCall(sid, data, ci, startK) {
   const keys = e => {
     if (e.target.closest("input,textarea")) return;
     if (e.key === " ") { e.preventDefault(); el("play").click(); }
-    else if (e.key === "ArrowRight") step(1);
-    else if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === "ArrowRight") el("next").click();
+    else if (e.key === "ArrowLeft") el("prev").click();
     else if (e.key === "Escape") el("hang").click();
+    else return;
   };
   document.addEventListener("keydown", keys);
 
   const k0 = startK !== null && startK >= 0 && startK < c.msgs.length ? startK : first();
   show(k0);
-  player.play(k0);
-  view = { name: "call", cleanup() { cancelAnimationFrame(raf); document.removeEventListener("keydown", keys); player.subs.delete(paint); player.stop(); } };
+  const thisView = view = { name: "call", cleanup() { cancelAnimationFrame(raf); document.removeEventListener("keydown", keys); player.subs.delete(paint); player.stop(); } };
+  if (!box) { player.play(k0); return; }
+  // the boombox: the cassette goes in (unless it is in already), the boombox stands up, then it plays
+  (async () => {
+    const t = tape || { title: data.s.title, sub: "" };
+    if (!(await Boombox.mount(el("boombox")))) {
+      if (view === thisView) { view.cleanup(); renderCall(sid, data, ci, k0, {}); }
+      return;
+    }
+    if (view !== thisView) return;
+    if (opt.fresh) { await Boombox.insertAndPlay(t.title, t.sub); await Boombox.toBox(); }
+    else { Boombox.setDeck(t.title, t.sub, true); await Boombox.toBox(0); }
+    if (view !== thisView) return;
+    ready = true;
+    el("call").classList.add("ready");
+    player.play(k0);
+  })();
 }
 
 route();
