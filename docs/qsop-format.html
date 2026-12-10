@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=block">
+<title>The QSOP Format – qsoplayer/1</title>
+<style>
+  @page { size: A4; margin: 22mm 20mm 20mm 20mm; }
+  :root { --ink:#1c2328; --muted:#5b6770; --line:#d5dde2; --accent:#00866a; --soft:#eef5f3; --code:#f4f6f7; --warn:#a4521b; }
+  * { box-sizing: border-box; }
+  html { font-size: 10.2pt; }
+  body { margin:0; color:var(--ink); font-family: "Source Serif 4","Georgia","DejaVu Serif",serif; line-height:1.5; background:#fff; }
+  h1,h2,h3,h4,.cover,.toc,th,.tag,figcaption,.note b { font-family:"Inter","Helvetica Neue","DejaVu Sans",Arial,sans-serif; }
+  h2 { font-size:16pt; margin:0 0 8pt; padding-top:2pt; color:var(--ink); break-after:avoid; }
+  h2 .n { color:var(--accent); margin-right:8pt; }
+  h3 { font-size:11.5pt; margin:16pt 0 5pt; break-after:avoid; }
+  h4 { font-size:10pt; margin:12pt 0 4pt; break-after:avoid; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+  section.chap { break-before: page; }
+  p { margin:0 0 7pt; text-align:left; hyphens:auto; }
+  ul,ol { margin:0 0 8pt; padding-left:17pt; } li { margin:2pt 0; }
+  code, pre, .mono { font-family:"JetBrains Mono","DejaVu Sans Mono",Menlo,Consolas,monospace; font-size:8.6pt; }
+  code { background:var(--code); padding:0 3px; border-radius:3px; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:6px; padding:8pt 10pt; margin:4pt 0 10pt; white-space:pre-wrap; line-height:1.42; break-inside:avoid; }
+  pre code { background:none; padding:0; }
+  table { width:100%; border-collapse:collapse; margin:4pt 0 12pt; font-size:9.1pt; break-inside:auto; }
+  thead { display:table-header-group; }
+  tr { break-inside:avoid; }
+  th { text-align:left; font-size:8.3pt; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); border-bottom:1.5px solid var(--ink); padding:4pt 6pt; }
+  td { border-bottom:1px solid var(--line); padding:4pt 6pt; vertical-align:top; }
+  td:first-child { white-space:nowrap; }
+  .req { color:var(--accent); font-weight:700; font-family:"Inter","DejaVu Sans",sans-serif; font-size:8pt; }
+  .opt { color:var(--muted); font-family:"Inter","DejaVu Sans",sans-serif; font-size:8pt; }
+  .note { border-left:3px solid var(--accent); background:var(--soft); padding:6pt 10pt; margin:6pt 0 11pt; break-inside:avoid; }
+  .note.warn { border-color:var(--warn); background:#fbf1ea; }
+  .note p:last-child { margin:0; }
+  figure { margin:6pt 0 12pt; break-inside:avoid; }
+  figcaption { font-size:8.5pt; color:var(--muted); margin-top:4pt; }
+  .kw { font-family:"Inter","DejaVu Sans",sans-serif; font-size:8.6pt; font-weight:700; letter-spacing:.04em; }
+
+  /* cover */
+  .cover { height:250mm; display:flex; flex-direction:column; justify-content:space-between; }
+  .cover .top { border-top:6px solid var(--accent); padding-top:16mm; }
+  .cover .kicker { font-size:10pt; letter-spacing:.18em; text-transform:uppercase; color:var(--accent); font-weight:700; }
+  .cover h1 { font-size:34pt; line-height:1.08; margin:8pt 0 10pt; }
+  .cover .sub { font-size:13pt; color:var(--muted); max-width:135mm; line-height:1.4; font-family:"Source Serif 4",Georgia,serif; }
+  .cover .facts { display:grid; grid-template-columns:auto 1fr; gap:4pt 16pt; font-size:9.5pt; border-top:1px solid var(--line); padding-top:10pt; }
+  .cover .facts b { color:var(--muted); font-weight:600; }
+  .cover .facts span { font-family:"JetBrains Mono","DejaVu Sans Mono",monospace; font-size:9pt; }
+
+  /* toc */
+  .toc ol { list-style:none; padding:0; margin:0; font-size:10.5pt; counter-reset:t; }
+  .toc li { display:flex; gap:10pt; padding:5pt 0; border-bottom:1px solid var(--line); }
+  .toc li .n { color:var(--accent); font-weight:700; width:16pt; }
+  .toc li small { color:var(--muted); margin-left:auto; font-size:9pt; }
+
+  svg text { font-family:"Inter","DejaVu Sans",Arial,sans-serif; }
+</style>
+</head>
+<body>
+
+<!-- ============================== COVER ============================== -->
+<div class="cover">
+  <div class="top">
+    <div class="kicker">QSOPlayer · File format specification</div>
+    <h1>The QSOP Format</h1>
+    <div class="sub">Recorded amateur radio QSOs – audio, transcripts, stations, frequencies and pictures – as one self-contained, portable file.</div>
+  </div>
+  <div class="facts">
+    <b>Format identifier</b><span>qsoplayer/1</span>
+    <b>File extension</b><span>.qsop</span>
+    <b>Media type</b><span>application/vnd.qsoplayer+zip</span>
+    <b>Container</b><span>ZIP (PKWARE APPNOTE), EPUB/ODF-style mimetype entry</span>
+    <b>Manifest</b><span>session.json (UTF-8 JSON)</span>
+    <b>Reference implementation</b><span>QSOPlayer 0.14 – github.com/Lamisator/QSOPlayer</span>
+    <b>Document date</b><span>10 December 2026</span>
+  </div>
+</div>
+
+<!-- ============================== TOC ============================== -->
+<section class="chap toc">
+  <h2>Contents</h2>
+  <ol>
+    <li><span class="n">1</span>Introduction<small>purpose, scope, conventions</small></li>
+    <li><span class="n">2</span>Data model<small>session, parties, QSOs, transmissions</small></li>
+    <li><span class="n">3</span>The container<small>ZIP layout, mimetype entry, paths, compression</small></li>
+    <li><span class="n">4</span>session.json – session level<small>top-level fields</small></li>
+    <li><span class="n">5</span>Parties<small>stations, operators, recordings, noise</small></li>
+    <li><span class="n">6</span>QSOs<small>grouping overs into contacts</small></li>
+    <li><span class="n">7</span>Transmissions<small>overs, times, rig data, waveforms</small></li>
+    <li><span class="n">8</span>Audio<small>formats, WAV analysis, Icom metadata, compression</small></li>
+    <li><span class="n">9</span>Pictures and credits<small>images/, SOURCES.txt</small></li>
+    <li><span class="n">10</span>Validation and normalization<small>errors, warnings, defaults</small></li>
+    <li><span class="n">11</span>Session folders and libraries<small>the editable form</small></li>
+    <li><span class="n">12</span>Writing and reading a package<small>step by step, for implementers</small></li>
+    <li><span class="n">13</span>Privacy and security<small>what a package reveals, safe handling</small></li>
+    <li><span class="n">14</span>Versioning and extensions</li>
+    <li><span class="n">A</span>Complete example</li>
+    <li><span class="n">B</span>Quick reference</li>
+  </ol>
+</section>
+
+<!-- ============================== 1 ============================== -->
+<section class="chap">
+  <h2><span class="n">1</span>Introduction</h2>
+  <p>A <b>QSOP file</b> (<code>.qsop</code>) holds one <b>session</b>: a recorded activity evening, a contest, a club net or any other stretch of amateur radio traffic. It contains every over as an audio clip, the transcript of each over, who was speaking, which QSO the over belongs to, when it was sent, on which frequency and mode, and optionally a picture and the names of each station.</p>
+  <p>The format was designed for <b>QSOPlayer</b>, which shows a session as a messenger-style chat (one chat per QSO, voice messages with waveforms and transcripts) and as a player (the station that speaks is shown large, the words light up while the audio plays, a timeline shows the whole session). But the format is deliberately simple – a ZIP archive with one JSON manifest and plain media files – so that other tools can write and read it with standard libraries.</p>
+
+  <h3>Design goals</h3>
+  <ul>
+    <li><b>One file, complete.</b> Everything needed to play the session travels inside the file: no external URLs, no database, no server.</li>
+    <li><b>Open with standard tools.</b> Any ZIP program can list and extract a package; the manifest is human-readable JSON.</li>
+    <li><b>Recognizable.</b> A fixed <code>mimetype</code> entry at a fixed byte offset identifies the file type without unpacking it (the same technique EPUB and OpenDocument use).</li>
+    <li><b>Lossless metadata, lossy audio allowed.</b> Durations, waveforms and rig data are written into the manifest, so the audio can be re-encoded to a small codec without losing anything the player shows.</li>
+    <li><b>Strict but forgiving.</b> Writers must follow the rules; readers accept older or slightly different packages (no <code>mimetype</code> entry, a wrapping top-level folder, missing optional data).</li>
+  </ul>
+
+  <h3>Conventions in this document</h3>
+  <ul>
+    <li>The key words <span class="kw">MUST</span>, <span class="kw">MUST NOT</span>, <span class="kw">SHOULD</span>, <span class="kw">SHOULD NOT</span> and <span class="kw">MAY</span> are used as described in RFC 2119.</li>
+    <li>A <b>writer</b> is any program that creates or modifies a package; a <b>reader</b> is any program that opens one. QSOPlayer is both.</li>
+    <li>“Over” and “transmission” mean the same thing: one continuous stretch of speech by one party, normally one audio clip.</li>
+    <li>JSON field names are case-sensitive and written in <code>camelCase</code>. In tables, <span class="req">REQUIRED</span> marks fields a valid file must contain; everything else is optional.</li>
+    <li>Frequencies are always integers in <b>hertz</b>; durations are seconds as JSON numbers.</li>
+  </ul>
+
+  <div class="note"><p><b>Where this specification comes from.</b> It describes version <code>qsoplayer/1</code> as implemented by QSOPlayer 0.14 (Go server <code>format.go</code>, <code>package.go</code>, <code>wav.go</code>, <code>edit.go</code>, <code>compress.go</code>, and the browser reader <code>web/standalone.js</code>). Where the two implementations differ, both behaviours are documented.</p></div>
+</section>
+
+<!-- ============================== 2 ============================== -->
+<section class="chap">
+  <h2><span class="n">2</span>Data model</h2>
+  <p>A session consists of three lists that reference each other by string IDs:</p>
+
+  <figure>
+  <svg viewBox="0 0 640 250" width="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5b6770"/></marker></defs>
+    <rect x="215" y="6" width="210" height="44" rx="8" fill="#1c2328"/>
+    <text x="320" y="25" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">Session</text>
+    <text x="320" y="41" fill="#c9d3d8" font-size="10" text-anchor="middle">title · date · timezone · home</text>
+
+    <rect x="10" y="110" width="180" height="96" rx="8" fill="#eef5f3" stroke="#00866a"/>
+    <text x="100" y="130" font-size="13" font-weight="700" text-anchor="middle" fill="#1c2328">Party</text>
+    <text x="100" y="149" font-size="10" text-anchor="middle" fill="#5b6770">id · call · name · fullName</text>
+    <text x="100" y="164" font-size="10" text-anchor="middle" fill="#5b6770">side · kind · dok · locator</text>
+    <text x="100" y="179" font-size="10" text-anchor="middle" fill="#5b6770">image · color</text>
+    <text x="100" y="197" font-size="9.5" text-anchor="middle" fill="#00866a">images/&lt;id&gt;.jpg</text>
+
+    <rect x="450" y="110" width="180" height="96" rx="8" fill="#eef5f3" stroke="#00866a"/>
+    <text x="540" y="130" font-size="13" font-weight="700" text-anchor="middle" fill="#1c2328">QSO</text>
+    <text x="540" y="149" font-size="10" text-anchor="middle" fill="#5b6770">id · title · subtitle</text>
+    <text x="540" y="164" font-size="10" text-anchor="middle" fill="#5b6770">parties[] · notes</text>
+    <text x="540" y="179" font-size="10" text-anchor="middle" fill="#5b6770">frequency · mode (defaults)</text>
+
+    <rect x="230" y="150" width="180" height="96" rx="8" fill="#fff" stroke="#1c2328" stroke-width="1.5"/>
+    <text x="320" y="170" font-size="13" font-weight="700" text-anchor="middle" fill="#1c2328">Transmission</text>
+    <text x="320" y="189" font-size="10" text-anchor="middle" fill="#5b6770">id · start · duration · text</text>
+    <text x="320" y="204" font-size="10" text-anchor="middle" fill="#5b6770">frequency · mode · direction</text>
+    <text x="320" y="219" font-size="10" text-anchor="middle" fill="#5b6770">peaks[] · uncertain</text>
+    <text x="320" y="237" font-size="9.5" text-anchor="middle" fill="#00866a">audio/&lt;file&gt;</text>
+
+    <path d="M270 50 L130 108" stroke="#5b6770" fill="none" marker-end="url(#ar)"/>
+    <path d="M370 50 L510 108" stroke="#5b6770" fill="none" marker-end="url(#ar)"/>
+    <path d="M320 50 L320 148" stroke="#5b6770" fill="none" marker-end="url(#ar)"/>
+    <text x="178" y="72" font-size="9.5" fill="#5b6770">parties[]</text>
+    <text x="440" y="72" font-size="9.5" fill="#5b6770">qsos[]</text>
+    <text x="326" y="96" font-size="9.5" fill="#5b6770">transmissions[]</text>
+
+    <path d="M230 200 L192 176" stroke="#00866a" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#ar)"/>
+    <text x="196" y="214" font-size="9.5" fill="#00866a" text-anchor="end">party →</text>
+    <path d="M410 200 L448 176" stroke="#00866a" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#ar)"/>
+    <text x="446" y="214" font-size="9.5" fill="#00866a">→ qso</text>
+  </svg>
+  <figcaption>Figure 1 – The three lists of a session and their references. Solid arrows: containment. Dashed: required references by ID.</figcaption>
+  </figure>
+
+  <table>
+    <thead><tr><th>Object</th><th>What it represents</th><th>Referenced by</th></tr></thead>
+    <tbody>
+      <tr><td><b>Session</b></td><td>The whole recording: one evening, contest or net. Exactly one per file.</td><td>–</td></tr>
+      <tr><td><b>Party</b></td><td>Everybody and everything that can be heard: the own operators, remote stations, a group sharing one microphone, a recorded CQ call from a voice keyer, overheard traffic, plain noise.</td><td><code>transmission.party</code>, <code>qso.parties[]</code>, image file names</td></tr>
+      <tr><td><b>QSO</b></td><td>One contact – a logical group of overs. In the player each QSO becomes one chat.</td><td><code>transmission.qso</code></td></tr>
+      <tr><td><b>Transmission</b></td><td>One over: a single audio clip with its transcript, start time and rig data.</td><td>–</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Rules that tie the lists together</h3>
+  <ul>
+    <li>Every <code>transmission.party</code> <span class="kw">MUST</span> be the <code>id</code> of a party, and every <code>transmission.qso</code> the <code>id</code> of a QSO. A transmission that breaks this rule is an error.</li>
+    <li>IDs <span class="kw">MUST</span> be unique within their list. Party, QSO and transmission IDs live in separate namespaces: a party and a QSO may share an ID.</li>
+    <li>A QSO without any transmission is allowed but invisible: the player drops it from the chat list.</li>
+    <li>Transmissions are played and shown in <b>start-time order</b>, regardless of their order in the file. Their order in the file has no meaning, but writers <span class="kw">SHOULD</span> keep them sorted.</li>
+    <li>An over belongs to exactly one QSO. Calls between QSOs (CQ, “QRZ?”, noise) are usually given their own QSO, such as “CQ calls” or “Before the net”.</li>
+  </ul>
+  <p>Besides the per-QSO chats, QSOPlayer always builds a virtual “all QSOs” view that plays every transmission of the session in time order. It is computed by the reader and is not stored in the file.</p>
+</section>
+
+<!-- ============================== 3 ============================== -->
+<section class="chap">
+  <h2><span class="n">3</span>The container</h2>
+  <p>A <code>.qsop</code> file is a standard ZIP archive. Its layout:</p>
+<pre><code>WSA-2026-12-08.qsop
+├── mimetype            1st entry, STORED, content: application/vnd.qsoplayer+zip
+├── session.json        2nd entry, the manifest (may be DEFLATED)
+├── audio/              one audio file per transmission (or shared by several)
+│   ├── 20261208_180107A.opus
+│   └── …
+└── images/             optional pictures of the parties
+    ├── DM2LAP.jpg
+    ├── DB6NL+DB4LL+DC4QD.jpg
+    └── SOURCES.txt     optional: where pictures and names came from</code></pre>
+
+  <h3>3.1 The mimetype entry</h3>
+  <p>Writers <span class="kw">MUST</span> put an entry named <code>mimetype</code> as the <b>first</b> entry of the archive, <b>stored</b> (compression method 0) and <b>without an extra field</b>, whose content is exactly the 29 ASCII bytes</p>
+<pre><code>application/vnd.qsoplayer+zip</code></pre>
+  <p>without a trailing newline. Because the ZIP local file header is 30 bytes long and is directly followed by the file name and then the data, the type can be read at fixed offsets without any ZIP library:</p>
+  <table>
+    <thead><tr><th>Byte offset</th><th>Length</th><th>Content</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>4</td><td><code>50 4B 03 04</code> – ZIP local file header signature (“PK\3\4”)</td></tr>
+      <tr><td>6</td><td>2</td><td>general purpose flags – any value; bit 3 (data descriptor) is allowed, QSOPlayer sets it</td></tr>
+      <tr><td>8</td><td>2</td><td><code>00 00</code> – compression method: stored</td></tr>
+      <tr><td>26</td><td>2</td><td><code>08 00</code> – file name length 8</td></tr>
+      <tr><td>28</td><td>2</td><td><code>00 00</code> – extra field length 0</td></tr>
+      <tr><td>30</td><td>8</td><td><code>mimetype</code></td></tr>
+      <tr><td>38</td><td>29</td><td><code>application/vnd.qsoplayer+zip</code></td></tr>
+    </tbody>
+  </table>
+  <p>Readers <span class="kw">SHOULD</span> check the entry when it is present and reject the file if its content (with surrounding white space trimmed) is anything else – such a file is some other ZIP-based format. Readers <span class="kw">MUST</span> accept packages <b>without</b> a <code>mimetype</code> entry, such as packages zipped by hand with a generic tool.</p>
+
+  <h3>3.2 Entry order and compression</h3>
+  <ul>
+    <li><code>session.json</code> <span class="kw">SHOULD</span> be the second entry, so a streaming reader learns what the package contains before the bulky audio arrives.</li>
+    <li><code>session.json</code> and SVG images <span class="kw">MAY</span> be deflated. Audio and raster images <span class="kw">SHOULD</span> be stored: they are already compressed, and stored entries can be read (and seeked in) directly from the archive.</li>
+    <li>ZIP64 is allowed for very large sessions; readers built on standard libraries handle it transparently.</li>
+    <li>Encryption, split archives and compression methods other than stored (0) and deflate (8) <span class="kw">MUST NOT</span> be used.</li>
+  </ul>
+
+  <h3>3.3 Paths</h3>
+  <ul>
+    <li>All paths inside the archive and inside <code>session.json</code> use forward slashes, are relative to the package root and <span class="kw">MUST NOT</span> contain <code>..</code> segments, a leading <code>/</code>, drive letters or back-slashes.</li>
+    <li>Every file referenced from <code>session.json</code> <span class="kw">MUST</span> be inside the package. External URLs are not allowed.</li>
+    <li>Audio files live under <code>audio/</code>, pictures under <code>images/</code>. Writers that copy a session into a package take only <code>session.json</code>, <code>audio/…</code> and <code>images/…</code>; any other file is left out.</li>
+    <li>File names <span class="kw">SHOULD</span> be ASCII. They are case-sensitive.</li>
+  </ul>
+
+  <h3>3.4 Wrapping folder</h3>
+  <p>A package produced with a generic ZIP tool sometimes wraps everything in a single top-level folder (<code>MySession/session.json</code>, <code>MySession/audio/…</code>). Writers <span class="kw">SHOULD NOT</span> do this, but readers <span class="kw">SHOULD</span> accept it: if there is no <code>session.json</code> at the root and the archive (ignoring <code>mimetype</code>) contains exactly one top-level directory, that directory is treated as the package root.</p>
+
+  <h3>3.5 Identification</h3>
+  <table>
+    <thead><tr><th>Property</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Extension</td><td><code>.qsop</code> (lower case preferred; readers match case-insensitively)</td></tr>
+      <tr><td>Media type</td><td><code>application/vnd.qsoplayer+zip</code> (vendor tree, ZIP structured syntax suffix)</td></tr>
+      <tr><td>Magic</td><td><code>PK\3\4</code> at 0 and <code>mimetypeapplication/vnd.qsoplayer+zip</code> at 30</td></tr>
+      <tr><td>Session ID</td><td>Derived by the reader from the file name: <code>.qsop</code> removed, every run of characters outside <code>A–Z a–z 0–9 . _ -</code> replaced by <code>-</code>, leading/trailing <code>-</code> trimmed. Not stored in the file.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================== 4 ============================== -->
+<section class="chap">
+  <h2><span class="n">4</span>session.json – session level</h2>
+  <p><code>session.json</code> is a single JSON object encoded in UTF-8 without byte-order mark. Writers <span class="kw">SHOULD</span> indent it for readability and <span class="kw">SHOULD NOT</span> escape non-ASCII characters or <code>&lt; &gt; &amp;</code>.</p>
+<pre><code>{
+  "format": "qsoplayer/1",
+  "title": "Westfalen-Süd-Aktivität 8. Dezember 2026",
+  "event": "WSA",
+  "date": "2026-12-08",
+  "timezone": "Europe/Berlin",
+  "description": "DK0BO on 2 m, operators DM2LAP and DL8AA",
+  "home": "DK0BO",
+  "parties": [ … ],
+  "qsos": [ … ],
+  "transmissions": [ … ]
+}</code></pre>
+
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>format</code> <span class="req">REQUIRED</span></td><td>string</td><td>Always <code>"qsoplayer/1"</code> for this version. Readers <span class="kw">MUST</span> reject any other value (see chapter 14).</td></tr>
+      <tr><td><code>title</code> <span class="req">REQUIRED</span></td><td>string</td><td>Name of the session, shown in the library and on the cassette label. A missing title is a warning; readers then use the session ID.</td></tr>
+      <tr><td><code>event</code></td><td>string</td><td>Short event name or abbreviation, e.g. <code>WSA</code>, <code>UKW-Contest</code>.</td></tr>
+      <tr><td><code>date</code></td><td>string</td><td>Session date <code>YYYY-MM-DD</code>. Required when any transmission uses a bare <code>HH:MM:SS</code> start time.</td></tr>
+      <tr><td><code>timezone</code></td><td>string</td><td>IANA time zone name (<code>Europe/Berlin</code>) for start times without an offset. If missing or unknown, the reader’s local time zone is used (an unknown name is a warning).</td></tr>
+      <tr><td><code>description</code></td><td>string</td><td>Free text: location, station, operators, remarks.</td></tr>
+      <tr><td><code>home</code></td><td>string</td><td>Label of the recording station, usually its call sign.</td></tr>
+      <tr><td><code>parties</code> <span class="req">REQUIRED</span></td><td>array</td><td>List of party objects (chapter 5).</td></tr>
+      <tr><td><code>qsos</code> <span class="req">REQUIRED</span></td><td>array</td><td>List of QSO objects (chapter 6).</td></tr>
+      <tr><td><code>transmissions</code> <span class="req">REQUIRED</span></td><td>array</td><td>List of transmission objects (chapter 7).</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Reserved fields</h3>
+  <p>The following names are reserved for values a reader computes while loading. Writers <span class="kw">SHOULD NOT</span> write them; if they are present, readers overwrite them:</p>
+  <ul>
+    <li><code>id</code> on the session object (derived from the file or folder name),</li>
+    <li><code>imageUrl</code> on parties and <code>audioUrl</code> on transmissions (URLs the player uses to fetch the media).</li>
+  </ul>
+
+  <h3>Unknown fields</h3>
+  <p>The reference server decodes <code>session.json</code> <b>strictly</b>: any field not defined in this specification is an error, so typos such as <code>"frequncy"</code> are caught instead of silently ignored. Writers <span class="kw">MUST NOT</span> add fields of their own; see chapter 14 for how to extend the format. The browser reader is lenient and ignores unknown fields.</p>
+</section>
+
+<!-- ============================== 5 ============================== -->
+<section class="chap">
+  <h2><span class="n">5</span>Parties</h2>
+  <p>A party is anybody or anything that can be heard. Typical entries:</p>
+<pre><code>{ "id": "DM2LAP", "call": "DM2LAP", "name": "Marius", "side": "home", "kind": "operator", "dok": "O35" }
+{ "id": "DL4DAE", "call": "DL4DAE", "name": "Ralf", "fullName": "Ralf Example", "dok": "O04", "locator": "JO31xx" }
+{ "id": "DB6NL+DB4LL+DC4QD", "call": "DB6NL / DB4LL / DC4QD", "fullName": "Group station, three operators" }
+{ "id": "CQ", "name": "CQ-Ruf", "side": "home", "kind": "recording" }
+{ "id": "noise", "name": "Rauschen", "side": "other", "kind": "noise" }</code></pre>
+
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>id</code> <span class="req">REQUIRED</span></td><td>string</td><td>Unique key. Referenced by transmissions and QSOs, and used to find the picture (section 5.2). Usually the call sign; groups join call signs with <code>+</code>.</td></tr>
+      <tr><td><code>call</code></td><td>string</td><td>Call sign as displayed. For groups e.g. <code>DB6NL / DB4LL / DC4QD</code>.</td></tr>
+      <tr><td><code>name</code></td><td>string</td><td>The name used on air (“Ralf”). Displayed as <code>CALL · Name</code>.</td></tr>
+      <tr><td><code>fullName</code></td><td>string</td><td>First and last name(s), e.g. from a call-book lookup. Shown in the player and as a tooltip. Groups: <code>Horst F. (DK2NI), Edgar N. (DO2EN)</code>.</td></tr>
+      <tr><td><code>side</code></td><td>enum</td><td><code>home</code> – the recording station (right-hand bubbles), <code>remote</code> – a station worked (left), <code>other</code> – anything else (left, grey). Default <code>remote</code>.</td></tr>
+      <tr><td><code>kind</code></td><td>enum</td><td><code>operator</code> – a person at the home station; <code>station</code> – a remote station; <code>recording</code> – a played-back recording such as a voice-keyer CQ; <code>monitor</code> – overheard traffic not addressed to the home station; <code>noise</code> – a clip with nothing but noise. Default <code>station</code>.</td></tr>
+      <tr><td><code>dok</code></td><td>string</td><td>DARC “Distrikts-Ortsverbands-Kenner” or a similar club/region reference.</td></tr>
+      <tr><td><code>locator</code></td><td>string</td><td>Maidenhead locator.</td></tr>
+      <tr><td><code>image</code></td><td>string</td><td>Path of the picture inside the package. Usually omitted: the picture is found by convention (5.2).</td></tr>
+      <tr><td><code>color</code></td><td>string</td><td>CSS colour for name and avatar. Default: derived from the ID (5.3).</td></tr>
+    </tbody>
+  </table>
+  <p>Any value other than those listed for <code>side</code> and <code>kind</code> is an error.</p>
+
+  <h3>5.1 How the player uses side and kind</h3>
+  <table>
+    <thead><tr><th>Combination</th><th>Presentation</th></tr></thead>
+    <tbody>
+      <tr><td><code>home</code> + <code>operator</code></td><td>Own messages (right, green). Label “own station”.</td></tr>
+      <tr><td><code>home</code> + <code>recording</code></td><td>Own messages; label “own station · recording”.</td></tr>
+      <tr><td><code>remote</code> + <code>station</code></td><td>Incoming messages, coloured by party; label “remote station”.</td></tr>
+      <tr><td><code>monitor</code></td><td>Incoming messages marked as overheard, grey avatar.</td></tr>
+      <tr><td><code>noise</code></td><td>Shown as “noise”; the player can skip these clips automatically.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.2 Finding a party’s picture</h3>
+  <p>If <code>image</code> is set, it <span class="kw">MUST</span> point at an existing file in the package; otherwise readers warn and treat the party as having no picture. If <code>image</code> is not set, readers look for a file by convention:</p>
+  <ol>
+    <li>Take the party ID and replace every <code>/</code> and every space with <code>_</code> → <i>base</i>.</li>
+    <li>For <i>base</i> as is, then in lower case, try the extensions <code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.webp</code>, <code>.svg</code> in this order.</li>
+    <li>The first existing file <code>images/&lt;base&gt;&lt;ext&gt;</code> is the picture.</li>
+  </ol>
+  <p>Example: party <code>DL1ABC/P</code> → <code>images/DL1ABC_P.jpg</code>; a group <code>DB6NL+DB4LL+DC4QD</code> → <code>images/DB6NL+DB4LL+DC4QD.jpg</code>.</p>
+
+  <h3>5.3 Default colour</h3>
+  <p>Without <code>color</code>, readers derive a stable colour from the ID so a station keeps its colour across sessions. With <i>h</i> an unsigned 32-bit integer starting at 0, for every Unicode code point <i>c</i> of the ID: <i>h</i> = <i>h</i> · 31 + <i>c</i> (mod 2<sup>32</sup>). The colour is <code>palette[h mod 12]</code> with the palette</p>
+<pre><code>#e542a3 #1f7aec #d4793a #7e55d3 #02a698 #c13d3d #6b9e1f #b5609a #3b8fb5 #a37b1a #5f66cd #d1477a</code></pre>
+  <p>Implementing the same rule is optional: other readers <span class="kw">MAY</span> choose colours differently.</p>
+</section>
+
+<!-- ============================== 6 ============================== -->
+<section class="chap">
+  <h2><span class="n">6</span>QSOs</h2>
+<pre><code>{ "id": "q03",
+  "title": "DL4DAE · Ralf",
+  "subtitle": "DOK O04 · the cat is the SWL",
+  "parties": ["DL4DAE", "DM2LAP", "DL8AA"],
+  "notes": "",
+  "frequency": 144233000, "mode": "USB" }</code></pre>
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>id</code> <span class="req">REQUIRED</span></td><td>string</td><td>Unique key, referenced by <code>transmission.qso</code>.</td></tr>
+      <tr><td><code>title</code> <span class="req">REQUIRED</span></td><td>string</td><td>Chat name, usually the call and on-air name of the station worked.</td></tr>
+      <tr><td><code>subtitle</code></td><td>string</td><td>Second line: DOK, location, a memorable detail.</td></tr>
+      <tr><td><code>parties</code></td><td>string[]</td><td>IDs of the parties taking part, for the participant strip in the player. Unknown IDs are a warning, not an error. If missing, the player derives the participants from the transmissions.</td></tr>
+      <tr><td><code>notes</code></td><td>string</td><td>Free text: corrections, uncertainties, log remarks.</td></tr>
+      <tr><td><code>frequency</code></td><td>integer</td><td>Default QRG in Hz for transmissions of this QSO that have none.</td></tr>
+      <tr><td><code>mode</code></td><td>string</td><td>Default mode for transmissions of this QSO that have none.</td></tr>
+    </tbody>
+  </table>
+  <p>The order of the <code>qsos</code> array is the order of the chat list. Writers <span class="kw">SHOULD</span> sort QSOs by the start time of their first transmission.</p>
+  <div class="note"><p><b>Tip.</b> Choose stable, short IDs such as <code>q01</code>, <code>q02</code>, … They appear in no user interface, but tools that merge or correct sessions use them.</p></div>
+</section>
+
+<!-- ============================== 7 ============================== -->
+<section class="chap">
+  <h2><span class="n">7</span>Transmissions</h2>
+  <p>One transmission is one over: one audio clip, its transcript and its metadata.</p>
+<pre><code>{ "id": "t0042", "qso": "q03", "party": "DL4DAE",
+  "start": "18:03:16",
+  "audio": "audio/20261208_180316A.opus",
+  "duration": 6.44,
+  "text": "Aber klar, guten Abend, Delta Lima Vier Delta Alpha Echo.",
+  "uncertain": false,
+  "frequency": 144233000, "mode": "USB", "direction": "rx",
+  "peaks": [3, 12, 48, 71, 66, 80, 92, 100, 85, 60, …] }</code></pre>
+
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>id</code> <span class="req">REQUIRED</span></td><td>string</td><td>Unique key. If missing, readers assign <code>t0001</code>, <code>t0002</code>, … by position (writers must not rely on this).</td></tr>
+      <tr><td><code>qso</code> <span class="req">REQUIRED</span></td><td>string</td><td>ID of the QSO.</td></tr>
+      <tr><td><code>party</code> <span class="req">REQUIRED</span></td><td>string</td><td>ID of the party speaking.</td></tr>
+      <tr><td><code>start</code> <span class="req">REQUIRED</span></td><td>string</td><td>Start time of the over, see 7.1.</td></tr>
+      <tr><td><code>audio</code></td><td>string</td><td>Path of the clip inside the package. May be omitted for a text-only transmission. A path that does not exist is a warning; the transmission is kept without audio.</td></tr>
+      <tr><td><code>duration</code></td><td>number</td><td>Length in seconds (two decimals are enough). Read from WAV files when missing; writers <span class="kw">SHOULD</span> always write it.</td></tr>
+      <tr><td><code>text</code></td><td>string</td><td>Transcript. An empty or missing text means “nothing intelligible”.</td></tr>
+      <tr><td><code>uncertain</code></td><td>boolean</td><td><code>true</code> marks a transcript (e.g. a call sign) that should be checked by ear. The player shows “(?)”.</td></tr>
+      <tr><td><code>frequency</code></td><td>integer</td><td>QRG in <b>Hz</b>, e.g. <code>144233000</code> = 144.233 MHz. Negative values are a warning and treated as unknown.</td></tr>
+      <tr><td><code>mode</code></td><td>string</td><td><code>FM</code>, <code>USB</code>, <code>LSB</code>, <code>AM</code>, <code>CW</code>, <code>DV</code>, <code>C4FM</code>, … Readers convert it to upper case.</td></tr>
+      <tr><td><code>direction</code></td><td>enum</td><td><code>tx</code> or <code>rx</code>, seen from the home station. Readers convert to lower case; any other value is a warning and dropped.</td></tr>
+      <tr><td><code>peaks</code></td><td>integer[]</td><td>Waveform, see 7.3.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>7.1 Start times</h3>
+  <p>Three notations are accepted, tried in this order:</p>
+  <table>
+    <thead><tr><th>Notation</th><th>Example</th><th>Interpretation</th></tr></thead>
+    <tbody>
+      <tr><td>RFC 3339</td><td><code>2026-12-08T18:03:16+01:00</code></td><td>Absolute; the offset is part of the value.</td></tr>
+      <tr><td>Date and time</td><td><code>2026-12-08 18:03:16</code></td><td>Local time in the session’s <code>timezone</code>.</td></tr>
+      <tr><td>Time only</td><td><code>18:03:16</code></td><td>Combined with the session <code>date</code>, local time in <code>timezone</code>. Without <code>date</code> this is an error.</td></tr>
+    </tbody>
+  </table>
+  <p>Seconds are required; fractions of a second are not part of the time-only notations. A session that crosses midnight <span class="kw">MUST</span> use one of the first two notations for the overs after midnight (a bare time would be placed on the session date). Writers <span class="kw">SHOULD</span> prefer RFC 3339 for portability; the time-only form keeps hand-edited files short.</p>
+  <p>The reference server rewrites every start time to RFC 3339 after loading; the browser reader keeps the local notation (<code>2026-12-08T18:03:16</code>) without an offset.</p>
+
+  <h3>7.2 Rig data and its defaults</h3>
+  <p><code>frequency</code>, <code>mode</code> and <code>direction</code> are resolved in this order – the first source that has a value wins:</p>
+  <ol>
+    <li>the transmission itself in <code>session.json</code>,</li>
+    <li>for <code>frequency</code> and <code>mode</code>: the QSO’s default,</li>
+    <li>the metadata in the audio file, if it is an Icom voice recorder WAV (section 8.3).</li>
+  </ol>
+  <p>The player shows the QRG with band (“2 m · 144.233 MHz · USB”), a red <b>TX</b> or green <b>RX</b> badge, and a “QSY” notice whenever frequency or mode change between consecutive overs.</p>
+
+  <h3>7.3 Waveform (<code>peaks</code>)</h3>
+  <p><code>peaks</code> is an array of integers 0–100 describing the loudness over the clip, used to draw the waveform of a voice message without decoding the audio. QSOPlayer writes and expects <b>40</b> values; readers <span class="kw">MUST</span> accept any length up to 1000 (longer arrays are ignored with a warning) and clamp each value to 0–100.</p>
+  <p>Computation used by QSOPlayer (for compatibility, writers <span class="kw">SHOULD</span> do the same):</p>
+  <ol>
+    <li>Split the PCM samples of the first channel into 40 equal consecutive buckets.</li>
+    <li>For each bucket compute the root mean square of the samples.</li>
+    <li>Scale so that the loudest bucket is 100: <code>peak[i] = floor(rms[i] / max(rms) × 100)</code>. A silent clip gives all zeros.</li>
+  </ol>
+  <p>The waveform is relative to the clip itself, not to the session – it shows the shape of the over, not its absolute level. Because <code>peaks</code> is stored in the manifest, the waveform survives re-encoding the audio to Opus or AAC.</p>
+</section>
+
+<!-- ============================== 8 ============================== -->
+<section class="chap">
+  <h2><span class="n">8</span>Audio</h2>
+
+  <h3>8.1 Formats</h3>
+  <p>Any format a web browser can play is allowed. In practice:</p>
+  <table>
+    <thead><tr><th>Format</th><th>Extension</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>WAV (PCM)</td><td><code>.wav</code></td><td>The format radios record. Largest, but readers can compute duration, waveform and Icom rig data from it. About 120 MB per hour of traffic.</td></tr>
+      <tr><td>Opus in Ogg</td><td><code>.opus</code></td><td>Smallest. Recommended for exchange: 24 kbit/s mono, VoIP tuning (~13 MB per hour). Not playable in some older Safari versions.</td></tr>
+      <tr><td>AAC in MP4</td><td><code>.m4a</code></td><td>Plays everywhere including every iPhone. 32 kbit/s mono, <code>faststart</code> (~17 MB per hour).</td></tr>
+      <tr><td>MP3, other</td><td><code>.mp3</code>, …</td><td>Allowed; no special handling.</td></tr>
+    </tbody>
+  </table>
+  <p>Several transmissions <span class="kw">MAY</span> reference the same file (for example when one recording contains two overs that are transcribed separately). The format has no start-offset field, so the whole file is played for each of them; writers that split recordings into overs <span class="kw">SHOULD</span> cut them into separate files.</p>
+
+  <h3>8.2 WAV analysis</h3>
+  <p>Readers that find a <code>.wav</code> transmission without <code>duration</code>, <code>peaks</code> or rig data analyse the file. QSOPlayer supports RIFF/WAVE with format tag 1 (PCM) or 0xFFFE (extensible), 8- or 16-bit samples, any rate and channel count. Other WAV variants are played but not analysed. 8-bit samples are unsigned (128 = silence), 16-bit samples are signed little-endian.</p>
+  <p>Writers <span class="kw">SHOULD</span> write the analysed values into <code>session.json</code> when packing (QSOPlayer’s <code>pack</code> does), so that readers do not need to decode anything and the values survive re-encoding.</p>
+
+  <h3>8.3 Icom voice-recorder metadata</h3>
+  <p>The voice recorders of Icom transceivers (IC-9700, IC-705, IC-905, …) write a <code>LIST</code> chunk of type <code>INFO</code> with an <code>INAM</code> sub-chunk such as</p>
+<pre><code>IC-9700 Voice Recorder Data   144.233.00 USB    ----.---.-- ------ -- TX 2026-12-08 18:00:43</code></pre>
+  <p>Readers extract frequency, mode and direction with this pattern:</p>
+<pre><code>IC-\S+ Voice Recorder Data\s+(\d+)\.(\d{3})\.(\d{2})\s+(\S+)\s+\S+\s+\S+\s+\S+\s+(TX|RX)\b</code></pre>
+  <ul>
+    <li>frequency (Hz) = group 1 × 1 000 000 + group 2 × 1 000 + group 3 × 10 (the last group counts tens of hertz),</li>
+    <li>mode = group 4 in upper case, direction = group 5 in lower case.</li>
+  </ul>
+  <p>Values in <code>session.json</code> always take precedence. The Icom file names (<code>YYYYMMDD_HHMMSS</code> + letter) also carry the start time, but readers do not use them; the start time must be in <code>session.json</code>.</p>
+
+  <h3>8.4 Re-encoding (compression)</h3>
+  <p>To make a package small enough to send, the WAV clips can be re-encoded. A writer doing this <span class="kw">MUST</span>:</p>
+  <ol>
+    <li>write duration, peaks and rig data of every WAV into <code>session.json</code> first (they cannot be read from the new files),</li>
+    <li>encode each WAV once (shared files stay shared),</li>
+    <li>change the <code>audio</code> paths to the new files (same name, new extension),</li>
+    <li>strip all container metadata from the new files.</li>
+  </ol>
+  <p>QSOPlayer uses ffmpeg with these settings:</p>
+<pre><code>opus:  ffmpeg -i in.wav -c:a libopus -b:a 24k -application voip -ac 1 -map_metadata -1 out.opus
+m4a:   ffmpeg -i in.wav -c:a aac -b:a 32k -ac 1 -movflags +faststart -map_metadata -1 out.m4a</code></pre>
+  <p>A one-hour evening shrinks from about 120 MB to 13 MB (Opus) or 17 MB (AAC).</p>
+</section>
+
+<!-- ============================== 9 ============================== -->
+<section class="chap">
+  <h2><span class="n">9</span>Pictures and credits</h2>
+  <h3>9.1 Pictures</h3>
+  <ul>
+    <li>Location: <code>images/&lt;party id&gt;.&lt;ext&gt;</code> (see 5.2 for the naming rule) or any path given in the party’s <code>image</code> field.</li>
+    <li>Formats: JPEG, PNG, WebP, SVG.</li>
+    <li>Shape: the player shows pictures in a circle and as a blurred full-screen background, so square pictures with the face in the centre work best.</li>
+    <li>Size: writers <span class="kw">SHOULD</span> scale pictures so that the longer side is at most <b>640 px</b>. QSOPlayer stores pictures it changes as JPEG, quality 85.</li>
+    <li>Metadata: writers <span class="kw">SHOULD</span> re-encode pictures instead of copying them, so that camera metadata (EXIF, including GPS positions) never ends up in a package. QSOPlayer always re-encodes on the device before writing.</li>
+    <li>A picture without a party referencing it is allowed and ignored.</li>
+  </ul>
+
+  <h3>9.2 SOURCES.txt</h3>
+  <p><code>images/SOURCES.txt</code> is an optional plain-text (UTF-8) file that records where pictures and names come from. Pictures from call books belong to their owners, so the source should travel with them.</p>
+<pre><code># Sources of the party pictures and names. Pictures belong to their owners; …
+DL4DAE.jpg – picture of DL4DAE from https://www.qrz.com/db/DL4DAE (2026-12-08)
+DM2LAP.jpg – picture of DM2LAP chosen in QSOPlayer (2026-12-09)</code></pre>
+  <ul>
+    <li>Lines starting with <code>#</code> are comments.</li>
+    <li>Every other line starts with the picture’s file name (without <code>images/</code>), followed by <code>␣–␣</code> (space, U+2013 en dash, space) and a free-text description, usually “picture of CALL from URL (date)”.</li>
+    <li>When a picture is replaced or removed, its line is replaced or removed too.</li>
+  </ul>
+</section>
+
+<!-- ============================== 10 ============================== -->
+<section class="chap">
+  <h2><span class="n">10</span>Validation and normalization</h2>
+  <p>Readers distinguish <b>errors</b>, which make a session unusable, and <b>warnings</b>, which are reported but repaired. QSOPlayer’s <code>qsoplayer validate PATH…</code> prints both for session folders and packages.</p>
+
+  <h3>10.1 Errors</h3>
+  <table>
+    <thead><tr><th>Condition</th></tr></thead>
+    <tbody>
+      <tr><td><code>session.json</code> missing, not valid JSON, or (strict readers) containing an unknown field</td></tr>
+      <tr><td><code>format</code> is not <code>"qsoplayer/1"</code></td></tr>
+      <tr><td><code>mimetype</code> entry present with different content</td></tr>
+      <tr><td>A party without <code>id</code>; a duplicate party ID</td></tr>
+      <tr><td><code>side</code> or <code>kind</code> with a value not listed in chapter 5</td></tr>
+      <tr><td>A QSO without <code>id</code>; a duplicate QSO ID</td></tr>
+      <tr><td>A duplicate transmission ID</td></tr>
+      <tr><td>A transmission referencing an unknown QSO or party</td></tr>
+      <tr><td>A start time that matches none of the notations in 7.1 (including a bare time without session <code>date</code>)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>10.2 Warnings (repaired)</h3>
+  <table>
+    <thead><tr><th>Condition</th><th>Repair</th></tr></thead>
+    <tbody>
+      <tr><td>No <code>title</code></td><td>Session ID used as title</td></tr>
+      <tr><td>Unknown <code>timezone</code></td><td>Reader’s local time zone</td></tr>
+      <tr><td>Party <code>image</code> not found</td><td>Party has no picture</td></tr>
+      <tr><td>QSO lists an unknown party</td><td>Ignored</td></tr>
+      <tr><td><code>direction</code> other than tx/rx</td><td>Dropped</td></tr>
+      <tr><td>Negative <code>frequency</code></td><td>Treated as unknown</td></tr>
+      <tr><td><code>peaks</code> longer than 1000</td><td>Dropped (recomputed from WAV if possible)</td></tr>
+      <tr><td><code>audio</code> file not found</td><td>Transmission kept, without audio</td></tr>
+    </tbody>
+  </table>
+
+  <h3>10.3 Normalization applied by readers</h3>
+  <ul>
+    <li>Party defaults: <code>side = remote</code>, <code>kind = station</code>, <code>color</code> from the ID, <code>image</code> by convention.</li>
+    <li>Mode upper case, direction lower case, both trimmed.</li>
+    <li>QSO defaults for frequency and mode copied to transmissions without their own.</li>
+    <li>Peaks clamped to 0–100; negative durations set to 0.</li>
+    <li>Transmissions sorted by start time (stable: equal times keep their file order).</li>
+  </ul>
+  <div class="note"><p><b>Browser reader differences.</b> The browser version of QSOPlayer collects errors (up to five are shown) and does not reject unknown fields. It also does not report warnings; it silently applies the same repairs.</p></div>
+</section>
+
+<!-- ============================== 11 ============================== -->
+<section class="chap">
+  <h2><span class="n">11</span>Session folders and libraries</h2>
+  <p>While a session is being produced or edited it is kept as a plain <b>session folder</b> with the same content as a package, without <code>mimetype</code>:</p>
+<pre><code>2026-12-08-wsa/
+├── session.json
+├── audio/20261208_180043A.wav …
+└── images/DM2LAP.jpg, SOURCES.txt …</code></pre>
+  <p>Other files in the folder (notes, raw exports, scripts) are allowed and are left out when the folder is packed.</p>
+  <p>A <b>library</b> is a folder that contains session folders and/or <code>.qsop</code> files directly inside it (not in sub-folders). QSOPlayer lists every one it finds and reloads a session when its <code>session.json</code> or package changes. The session ID is the folder name or the file name without <code>.qsop</code>, cleaned as described in 3.5.</p>
+  <p>Editing a package in place (for example changing a picture) is done by unpacking it to a temporary folder, changing the folder and writing a new package that atomically replaces the old file. Writers <span class="kw">SHOULD</span> do the same: write to <code>name.qsop.part</code> and rename it when complete, so a reader never sees a half-written package.</p>
+</section>
+
+<!-- ============================== 12 ============================== -->
+<section class="chap">
+  <h2><span class="n">12</span>Writing and reading a package</h2>
+
+  <h3>12.1 Writing – step by step</h3>
+  <ol>
+    <li>Validate the session (chapter 10). Do not write an invalid package.</li>
+    <li>Optionally re-encode the audio (8.4).</li>
+    <li>Complete <code>session.json</code>: write <code>duration</code>, <code>peaks</code>, <code>frequency</code>, <code>mode</code> and <code>direction</code> for every WAV transmission that lacks them. Keep existing values.</li>
+    <li>Create the ZIP. Entry 1: <code>mimetype</code>, stored, content <code>application/vnd.qsoplayer+zip</code>.</li>
+    <li>Entry 2: <code>session.json</code>, deflated.</li>
+    <li>Then every file under <code>audio/</code> and <code>images/</code>, stored (SVG may be deflated).</li>
+    <li>Write to a temporary name and rename when done.</li>
+  </ol>
+
+  <h4>With the QSOPlayer command line</h4>
+<pre><code>qsoplayer validate SESSION-FOLDER
+qsoplayer pack SESSION-FOLDER [OUT.qsop]               # WAV kept
+qsoplayer pack -compress opus SESSION-FOLDER OUT.qsop  # smallest
+qsoplayer pack -compress m4a  SESSION-FOLDER OUT.qsop  # plays on every iPhone
+qsoplayer qrz SESSION-FOLDER|FILE.qsop                 # add QRZ.com pictures and names</code></pre>
+
+  <h4>With Info-ZIP</h4>
+<pre><code>cd 2026-12-08-wsa
+printf %s 'application/vnd.qsoplayer+zip' &gt; mimetype
+zip -X0 ../wsa.qsop mimetype                  # first, stored, no extra fields
+zip -X9 ../wsa.qsop session.json              # deflated
+zip -rX0 ../wsa.qsop audio images             # stored
+rm mimetype</code></pre>
+
+  <h4>With Python</h4>
+<pre><code>import zipfile, pathlib
+src = pathlib.Path("2026-12-08-wsa")
+with zipfile.ZipFile("wsa.qsop", "w") as z:
+    z.writestr(zipfile.ZipInfo("mimetype"), "application/vnd.qsoplayer+zip",
+               compress_type=zipfile.ZIP_STORED)
+    z.write(src / "session.json", "session.json", compress_type=zipfile.ZIP_DEFLATED)
+    for p in sorted(src.rglob("*")):
+        rel = p.relative_to(src).as_posix()
+        if p.is_file() and rel.split("/")[0] in ("audio", "images"):
+            z.write(p, rel, compress_type=zipfile.ZIP_STORED)</code></pre>
+
+  <h3>12.2 Reading – step by step</h3>
+  <ol>
+    <li>Open the ZIP. If a <code>mimetype</code> entry exists, check its content.</li>
+    <li>Find the package root: the archive root if it has <code>session.json</code>, otherwise a single top-level folder (3.4).</li>
+    <li>Parse <code>session.json</code>; check <code>format</code>.</li>
+    <li>Load parties (apply defaults, find pictures), then QSOs, then transmissions (resolve references, parse start times, apply QSO defaults, check audio paths).</li>
+    <li>Sort transmissions by start time.</li>
+    <li>For WAV transmissions still lacking duration, peaks or rig data, analyse the file (8.2, 8.3). For other formats without <code>duration</code>/<code>peaks</code>, decode the audio or show the over without a waveform.</li>
+    <li>Group transmissions by QSO for per-QSO views; the full list in time order is the “all QSOs” view.</li>
+  </ol>
+  <div class="note"><p><b>Reading in a browser.</b> QSOPlayer’s web version reads packages entirely on the device: the ZIP is parsed in JavaScript, audio is played from Blob URLs, pictures are edited and the package is re-written locally. Nothing is uploaded. A reader that needs to support very large packages should read entries lazily instead of loading the whole file into memory.</p></div>
+</section>
+
+<!-- ============================== 13 ============================== -->
+<section class="chap">
+  <h2><span class="n">13</span>Privacy and security</h2>
+  <h3>What a package reveals</h3>
+  <ul>
+    <li><b>Voices.</b> The audio is the recorded voices of real people. Amateur radio is public, but a recording that can be passed around is a different thing from a transmission on air. Share packages with the people who were on the air, or with their consent.</li>
+    <li><b>Names and pictures</b> from call-book lookups (<code>fullName</code>, <code>images/</code>). Pictures belong to their owners; <code>SOURCES.txt</code> names their origin.</li>
+    <li><b>Locations.</b> <code>locator</code>, DOK and the transcripts (“I’m portable at …”) can reveal where people are. Pictures taken with a phone can carry GPS coordinates unless they are re-encoded (9.1). Audio files from some recorders carry metadata; compression with <code>-map_metadata -1</code> removes it.</li>
+  </ul>
+
+  <h3>Safe handling for readers</h3>
+  <ul>
+    <li>Treat every path from <code>session.json</code> and every entry name as untrusted: refuse <code>..</code>, absolute paths and back-slashes, and never extract outside the target folder (“zip slip”).</li>
+    <li>Limit what you accept: maximum uncompressed size and entry count (ZIP bombs), maximum <code>peaks</code> length (1000), maximum picture size before decoding.</li>
+    <li>Transcripts, titles and names are plain text. Escape them before inserting them into HTML.</li>
+    <li>SVG pictures can contain scripts. Display them only as images (<code>&lt;img&gt;</code> or CSS background), never inline in the page.</li>
+    <li>A <code>.qsop</code> file never contains executable code and never references external resources; a reader <span class="kw">MUST NOT</span> fetch anything from the network because of a package’s content.</li>
+  </ul>
+</section>
+
+<!-- ============================== 14 ============================== -->
+<section class="chap">
+  <h2><span class="n">14</span>Versioning and extensions</h2>
+  <ul>
+    <li>The <code>format</code> field names the version. This document describes <code>qsoplayer/1</code>.</li>
+    <li>Additions that old readers can safely ignore (a new optional field) are made in a new minor revision of this document; they become valid for <code>qsoplayer/1</code> only once the reference reader accepts them, because strict readers reject unknown fields.</li>
+    <li>Changes that old readers would misinterpret (new meanings, new required fields, a different container) get a new identifier, <code>qsoplayer/2</code>. Readers <span class="kw">MUST</span> reject identifiers they do not know rather than guess.</li>
+    <li>Writers <span class="kw">MUST NOT</span> invent fields. Information that does not fit the schema goes into existing free-text fields (<code>description</code>, <code>notes</code>, <code>subtitle</code>) or into extra files in the session folder, which are not packed.</li>
+  </ul>
+
+  <h3>History</h3>
+  <table>
+    <thead><tr><th>QSOPlayer</th><th>Change</th></tr></thead>
+    <tbody>
+      <tr><td>0.1.0</td><td><code>qsoplayer/1</code> introduced: session folder with <code>session.json</code>, <code>audio/</code>, <code>images/</code>.</td></tr>
+      <tr><td>0.2.0</td><td>The <code>.qsop</code> package with its <code>mimetype</code> entry.</td></tr>
+      <tr><td>0.3.0</td><td>Pictures fetched from QRZ.com, <code>images/SOURCES.txt</code>.</td></tr>
+      <tr><td>0.4.0</td><td>Transmission <code>frequency</code>, <code>mode</code>, <code>direction</code>; QSO defaults; Icom WAV metadata.</td></tr>
+      <tr><td>0.5.0</td><td>Party <code>fullName</code>.</td></tr>
+      <tr><td>0.7.0</td><td><code>peaks</code>, durations written in by <code>pack</code>, <code>pack -compress opus|m4a</code>.</td></tr>
+      <tr><td>0.14.0</td><td>This document.</td></tr>
+    </tbody>
+  </table>
+  <p>All of these were backwards-compatible additions; every package written so far is a valid <code>qsoplayer/1</code> package.</p>
+</section>
+
+<!-- ============================== A ============================== -->
+<section class="chap">
+  <h2><span class="n">A</span>Complete example</h2>
+  <p>A minimal but complete package with two parties, one QSO and three overs.</p>
+<pre><code>example.qsop
+├── mimetype                    application/vnd.qsoplayer+zip
+├── session.json
+├── audio/
+│   ├── 0001.opus
+│   ├── 0002.opus
+│   └── 0003.opus
+└── images/
+    ├── DL1ABC.jpg
+    └── SOURCES.txt</code></pre>
+<pre><code>{
+ "format": "qsoplayer/1",
+ "title": "Evening round, 2 m",
+ "event": "Club net",
+ "date": "2026-12-08",
+ "timezone": "Europe/Berlin",
+ "description": "Recorded at the club station",
+ "home": "DK0XX",
+ "parties": [
+  { "id": "DK0XX", "call": "DK0XX", "name": "Anna", "side": "home", "kind": "operator" },
+  { "id": "DL1ABC", "call": "DL1ABC", "name": "Bernd", "fullName": "Bernd Beispiel", "dok": "O01" }
+ ],
+ "qsos": [
+  { "id": "q01", "title": "DL1ABC · Bernd", "subtitle": "DOK O01",
+    "parties": ["DL1ABC", "DK0XX"], "frequency": 145500000, "mode": "FM" }
+ ],
+ "transmissions": [
+  { "id": "t0001", "qso": "q01", "party": "DK0XX", "start": "19:00:05",
+    "audio": "audio/0001.opus", "duration": 7.2, "direction": "tx",
+    "text": "CQ CQ, hier ist DK0XX, bitte kommen.",
+    "peaks": [0,8,40,72,90,100,88,70,64,80,95,84,60,30,12,4,0,0,0,0,
+              0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] },
+  { "id": "t0002", "qso": "q01", "party": "DL1ABC", "start": "19:00:14",
+    "audio": "audio/0002.opus", "duration": 5.9, "direction": "rx",
+    "text": "DK0XX von DL1ABC, guten Abend Anna, hier ist Bernd.", "uncertain": true },
+  { "id": "t0003", "qso": "q01", "party": "DK0XX", "start": "19:00:22",
+    "audio": "audio/0003.opus", "duration": 4.1, "direction": "tx",
+    "text": "Hallo Bernd, du bist hier 59." }
+ ]
+}</code></pre>
+  <p>Notes on the example: <code>t0001</code> and <code>t0003</code> inherit 145.500 MHz FM from the QSO; <code>t0002</code> has no peaks, so a reader draws no waveform for it unless it decodes the Opus file; <code>DK0XX</code> has no picture and gets an avatar with its initials in the colour derived from its ID.</p>
+</section>
+
+<!-- ============================== B ============================== -->
+<section class="chap">
+  <h2><span class="n">B</span>Quick reference</h2>
+  <table>
+    <thead><tr><th>Object.field</th><th>Type</th><th>Req.</th><th>Default / note</th></tr></thead>
+    <tbody>
+      <tr><td><code>format</code></td><td>string</td><td>yes</td><td><code>qsoplayer/1</code></td></tr>
+      <tr><td><code>title</code></td><td>string</td><td>yes</td><td>session ID</td></tr>
+      <tr><td><code>event</code>, <code>description</code>, <code>home</code></td><td>string</td><td></td><td>free text</td></tr>
+      <tr><td><code>date</code></td><td>YYYY-MM-DD</td><td>(*)</td><td>* needed for bare times</td></tr>
+      <tr><td><code>timezone</code></td><td>IANA name</td><td></td><td>reader’s local zone</td></tr>
+      <tr><td><code>party.id</code></td><td>string</td><td>yes</td><td>unique</td></tr>
+      <tr><td><code>party.call</code>, <code>name</code>, <code>fullName</code></td><td>string</td><td></td><td></td></tr>
+      <tr><td><code>party.side</code></td><td>home | remote | other</td><td></td><td>remote</td></tr>
+      <tr><td><code>party.kind</code></td><td>operator | station | recording | monitor | noise</td><td></td><td>station</td></tr>
+      <tr><td><code>party.dok</code>, <code>locator</code></td><td>string</td><td></td><td></td></tr>
+      <tr><td><code>party.image</code></td><td>path</td><td></td><td><code>images/&lt;id&gt;.(jpg|jpeg|png|webp|svg)</code></td></tr>
+      <tr><td><code>party.color</code></td><td>CSS colour</td><td></td><td>hash of ID → palette</td></tr>
+      <tr><td><code>qso.id</code>, <code>qso.title</code></td><td>string</td><td>yes</td><td></td></tr>
+      <tr><td><code>qso.subtitle</code>, <code>notes</code></td><td>string</td><td></td><td></td></tr>
+      <tr><td><code>qso.parties</code></td><td>string[]</td><td></td><td>derived from overs</td></tr>
+      <tr><td><code>qso.frequency</code>, <code>mode</code></td><td>Hz, string</td><td></td><td>defaults for overs</td></tr>
+      <tr><td><code>tx.id</code>, <code>qso</code>, <code>party</code>, <code>start</code></td><td>string</td><td>yes</td><td></td></tr>
+      <tr><td><code>tx.audio</code></td><td>path</td><td></td><td>text-only over</td></tr>
+      <tr><td><code>tx.duration</code></td><td>seconds</td><td></td><td>from WAV</td></tr>
+      <tr><td><code>tx.text</code>, <code>uncertain</code></td><td>string, bool</td><td></td><td>“”, false</td></tr>
+      <tr><td><code>tx.frequency</code>, <code>mode</code>, <code>direction</code></td><td>Hz, string, tx|rx</td><td></td><td>QSO default → Icom WAV</td></tr>
+      <tr><td><code>tx.peaks</code></td><td>int[] 0–100</td><td></td><td>40 values; from WAV</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <thead><tr><th>Container rule</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>First entry</td><td><code>mimetype</code>, stored, <code>application/vnd.qsoplayer+zip</code></td></tr>
+      <tr><td>Second entry</td><td><code>session.json</code>, deflated</td></tr>
+      <tr><td>Media</td><td><code>audio/…</code>, <code>images/…</code>, stored</td></tr>
+      <tr><td>Paths</td><td>relative, <code>/</code>, no <code>..</code>, all inside the package</td></tr>
+      <tr><td>Picture size</td><td>≤ 640 px, re-encoded (no EXIF)</td></tr>
+      <tr><td>Exchange audio</td><td>Opus 24 kbit/s mono VoIP, or AAC 32 kbit/s mono</td></tr>
+    </tbody>
+  </table>
+</section>
+
+</body>
+</html>

@@ -1,5 +1,8 @@
 # QSOPlayer session format (`qsoplayer/1`)
 
+The full specification (container byte layout, validation, WAV/Icom analysis, privacy, examples) is
+[docs/QSOP-Format.pdf](docs/QSOP-Format.pdf) (source: `docs/qsop-format.html`, printed with Chrome).
+
 A **session** is one recorded evening, contest or QSO party: transcripts, audio, time stamps
 and pictures of the parties.
 
